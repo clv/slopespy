@@ -38,18 +38,20 @@ const RUN_LEVEL = { novice: 0, easy: 0, intermediate: 1, advanced: 2, expert: 2,
 // The area printed, in mercator pixels at the terrain's zoom: the whole terrain, or runs and lifts plus a margin
 function regionOf(src, o) {
   const { data, terrain } = src, z = terrain.z, crop = terrain.crop;
-  let [px0, py0, px1, py1] = crop;
+  let [px0, py0, px1, py1] = crop, skiSpan = 0;
   if (o.area === 'ski') {   // runs, lifts and the boundary plus a margin (a share of the larger side)
     let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
     const visit = c => { if (typeof c[0] === 'number') { const x = lon2px(c[0], z), y = lat2px(c[1], z); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } else c.forEach(visit); };
     for (const f of data.runs.concat(data.lifts)) visit(f.c);
     if (data.boundary) visit(data.boundary.c);
     if (isFinite(x0)) {
-      const m = Math.max(x1 - x0, y1 - y0) * (o.margin ?? 20) / 100, mx = m, my = m;
+      skiSpan = Math.max(x1 - x0, y1 - y0);
+      // a cut print also needs room around its rounded outline, or the box's edge would slice it straight
+      const m = skiSpan * ((o.margin ?? 20) / 100 + (o.shape === 'cut' ? 0.05 : 0)), mx = m, my = m;
       px0 = Math.max(crop[0], x0 - mx); py0 = Math.max(crop[1], y0 - my); px1 = Math.min(crop[2], x1 + mx); py1 = Math.min(crop[3], y1 + my);
     }
   }
-  return { px0, py0, px1, py1 };
+  return { px0, py0, px1, py1, skiSpan };
 }
 // Which way is "up the mountain": lifts run from the base to the top, so their low-to-high directions,
 // summed, point the way someone standing at the base looks. Returned as quarter turns from north-up
@@ -85,7 +87,7 @@ function resolveWidth(src, o) {
 function buildGrid(src, o, cell) {
   const { data, terrain, landcover, features } = src;
   const z = terrain.z, crop = terrain.crop;
-  const { px0, py0, px1, py1 } = regionOf(src, o);
+  const { px0, py0, px1, py1, skiSpan } = regionOf(src, o);
   const spanX = px1 - px0, spanY = py1 - py0;
   const mmPerPx = o.width / Math.max(spanX, spanY);
   const nx = Math.round(spanX * mmPerPx / cell) + 1, ny = Math.round(spanY * mmPerPx / cell) + 1, N = nx * ny;
@@ -202,10 +204,13 @@ function buildGrid(src, o, cell) {
       g.lineWidth = lw(1.1); g.beginPath(); rings(data.runs, (f, r) => path(g, r)); rings(data.lifts, (f, r) => path(g, r)); g.stroke();
       if (data.boundary) { g.beginPath(); rings([data.boundary], (f, r) => { path(g, r); g.closePath(); }); g.fill('evenodd'); }
     });
-    inside = shapeMask(ski, nx, ny, Math.max(2, (o.margin ?? 20) / 100 * Math.max(nx - 1, ny - 1) * cell) / cell);
+    inside = shapeMask(ski, nx, ny, Math.max(2, (o.margin ?? 20) / 100 * skiSpan * mmPerPx) / cell, 1.6 / cell);
   }
   const rot = uphillTurns(src);
-  const text = o.label && src.name ? placeLabel({ nx, ny, cell, Z0, Z, lift, run, inside }, src.name, o.width, o.nameAt, rot) : null;
+  // the name reads uphill if it fits there; on a cut print, north-up is the next choice before growing the outline
+  const lg = { nx, ny, cell, Z0, Z, lift, run, inside };
+  const text = !(o.label && src.name) ? null : o.nameAt ? placeLabel(lg, src.name, o.width, o.nameAt, o.nameAt.rot)
+    : placeLabel(lg, src.name, o.width, null, rot, true) || (rot && inside ? placeLabel(lg, src.name, o.width, null, 0, true) : null) || placeLabel(lg, src.name, o.width, null, rot);
 
   // colour slot per grid point
   const pal = palette(o.colors, src.conv);
@@ -281,7 +286,11 @@ function engraveSpecs(G, src, o) {
   const pick = idx => idx.map(i => all[i]).filter(Boolean);
   const n = all.length, essentials = pick([0, n - 4, n - 3, n - 1]), minimal = pick([0, n - 4, n - 3]);
   const start = Math.min(6, Math.max(3, G.size[0] * 0.04));
-  search: for (let f = start; f >= 2.4 - 1e-9; f -= 0.2) for (const ls of f >= 3.2 || f === start ? [all, essentials] : [all, essentials, minimal]) {
+  // everything if it fits at a comfortable size (3.6 mm and up), otherwise the biggest of the shorter versions
+  const tries = [];
+  for (let f = start; f >= 3.6 - 1e-9; f -= 0.2) tries.push([f, all]);
+  for (let f = start; f >= 2.0 - 1e-9; f -= 0.2) for (const ls of f >= 3.2 ? [all, essentials] : [all, essentials, minimal]) tries.push([f, ls]);
+  search: for (const [f, ls] of tries) {
     const lh = f * 1.32, wmm = widthOf(ls, f) + 2 * f, hmm = lh * (ls.length + TITLE - 1 + 0.3) + f * 0.6;
     const w = Math.ceil(wmm / cell), h = Math.ceil(hmm / cell);
     if (w + 4 >= nx || h + 4 >= ny) continue;
@@ -332,7 +341,7 @@ function engraveSpecs(G, src, o) {
 
 // The resort's name, raised 1 mm, in the flattest low-lying spot that no run or lift crosses (usually a valley floor).
 // Smooths away the textures under it so the letters read. Returns the letter mask (0..1 per grid point).
-function placeLabel(g, name, width, at, rot = 0) {   // at: centre and size in mm, to reuse a spot found earlier; rot: quarter turns
+function placeLabel(g, name, width, at, rot = 0, mustFit = false) {   // mustFit: give up rather than grow a cut outline   // at: centre and size in mm, to reuse a spot found earlier; rot: quarter turns
   const { nx, ny, cell, Z0, Z } = g;
   const font = px => `700 ${px}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
   const meas = new OffscreenCanvas(8, 8).getContext('2d');
@@ -381,14 +390,18 @@ function placeLabel(g, name, width, at, rot = 0) {   // at: centre and size in m
     // failing that, place it at full size and let the outline grow around it
     const sizes = g.inside ? [1, 0.85, 0.72, 0.6].map(f => Math.max(fs0 * f, Math.min(fs0, 3 / cell))) : [fs0];
     for (const fs of sizes) { const b = search(fs, false); if (b && b.score < 1e6) { best = b; break; } if (!best || (b && b.score < best.score)) best = b; }
+    if (g.inside && best && best.score >= 1e9 && mustFit) return null;
     if (g.inside && best && best.score >= 1e6) { const b = search(fs0, true); if (b && b.score < 1e6) best = b; }
   }
   if (!best) return null;
   const { fs, bw, bh } = best;
-  if (g.inside) {   // the outline always takes in the name, with 1 mm to spare
-    const pad = Math.ceil(1 / cell);
-    for (let j = Math.max(0, best.j0 - pad); j <= Math.min(ny - 1, best.j0 + bh + pad); j++)
-      for (let i = Math.max(0, best.i0 - pad); i <= Math.min(nx - 1, best.i0 + bw + pad); i++) g.inside[j * nx + i] = 1;
+  if (g.inside) {   // the outline always takes in the name, with 1.5 mm to spare and rounded corners
+    const pad = 1.5 / cell, P = Math.ceil(pad);
+    for (let j = Math.max(0, best.j0 - P); j <= Math.min(ny - 1, best.j0 + bh + P); j++)
+      for (let i = Math.max(0, best.i0 - P); i <= Math.min(nx - 1, best.i0 + bw + P); i++) {
+        const dx = Math.max(best.i0 - i, 0, i - best.i0 - bw), dy = Math.max(best.j0 - j, 0, j - best.j0 - bh);
+        if (dx * dx + dy * dy <= pad * pad) g.inside[j * nx + i] = 1;
+      }
   }
   const SS = 3, cv = new OffscreenCanvas(bw * SS, bh * SS), x = cv.getContext('2d', { willReadFrequently: true });
   x.font = font(fs * SS); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
@@ -409,7 +422,7 @@ function placeLabel(g, name, width, at, rot = 0) {   // at: centre and size in m
 }
 
 // Grid points within r cells of the ski area (chamfer distance), with enclosed holes filled, largest piece only
-function shapeMask(ski, nx, ny, r) {
+function shapeMask(ski, nx, ny, r, soft = 0) {   // soft: how much to round the outline (cells)
   const N = nx * ny, d = new Float32Array(N), D = Math.SQRT2;
   for (let k = 0; k < N; k++) d[k] = ski[k] > 0.3 ? 0 : 1e9;
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
@@ -425,6 +438,22 @@ function shapeMask(ski, nx, ny, r) {
     d[k] = v;
   }
   const inside = new Uint8Array(N);
+  // a light blur of the distance field before cutting rounds off the lumps and notches the runs leave behind
+  if (soft > 0) {
+    for (let k = 0; k < N; k++) d[k] = Math.min(d[k], 3 * r + 4 * soft);
+    const w = Math.max(1, Math.round(Math.sqrt(4 * soft * soft + 1) / 2)), tmp = new Float32Array(N);
+    const pass = (src, dst, n, stride, lines, lstride) => {
+      for (let l = 0; l < lines; l++) {
+        const o = l * lstride; let acc = 0;
+        for (let i = -w; i <= w; i++) acc += src[o + Math.min(n - 1, Math.max(0, i)) * stride];
+        for (let i = 0; i < n; i++) {
+          dst[o + i * stride] = acc / (2 * w + 1);
+          acc += src[o + Math.min(n - 1, i + w + 1) * stride] - src[o + Math.max(0, i - w) * stride];
+        }
+      }
+    };
+    for (let it = 0; it < 3; it++) { pass(d, tmp, nx, 1, ny, nx); pass(tmp, d, ny, nx, nx, 1); }
+  }
   for (let k = 0; k < N; k++) inside[k] = d[k] <= r ? 1 : 0;
   const flood = (seeds, ok, mark) => {
     const st = seeds.slice(), got = []; for (const k of st) mark[k] = 1;
