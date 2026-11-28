@@ -247,14 +247,17 @@ function specLines(G, src, o) {
   const r = src.meta || {}, fmt = v => Math.round(v).toLocaleString('en-US');
   const { px0, py0, px1, py1, z } = G.region;
   const lat = px2lat((py0 + py1) / 2, z), lon = ((px0 + px1) / 2) / worldPx(z) * 360 - 180;
+  // the title, then items that flow onto lines (an item never breaks; items on one line are joined by a dot)
   return [
     src.name || '',
     [r.region, r.countryName].filter(Boolean).join(', '),
-    `${Math.abs(lat).toFixed(2)}° ${lat < 0 ? 'S' : 'N'}   ${Math.abs(lon).toFixed(2)}° ${lon < 0 ? 'W' : 'E'}`,
-    `1:${fmt(Math.round(G.scale / 100) * 100)}  ·  ${o.exag}× vertical`,
+    `${Math.abs(lat).toFixed(2)}° ${lat < 0 ? 'S' : 'N'}  ${Math.abs(lon).toFixed(2)}° ${lon < 0 ? 'W' : 'E'}`,
+    `1:${fmt(Math.round(G.scale / 100) * 100)}`,
+    `${o.exag}× vertical`,
     `${fmt(G.size[0])} × ${fmt(G.size[1])} × ${fmt(G.size[2])} mm`,
     `${fmt(G.elev[0])}–${fmt(G.elev[1])} m`,
-    `slopespy.com  ·  ${new Date().toISOString().slice(0, 10)}`,
+    'slopespy.com',
+    new Date().toISOString().slice(0, 10),
   ].filter(Boolean);
 }
 function engraveSpecs(G, src, o) {
@@ -263,8 +266,15 @@ function engraveSpecs(G, src, o) {
   const all = specLines(G, src, o);
   const font = (wt, px) => `${wt} ${px}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
   const m = new OffscreenCanvas(8, 8).getContext('2d');
-  const widthOf = (ls, fs) => Math.max(...ls.map((t, i) => { m.font = font(i ? 700 : 800, (i ? 1 : TITLE) * fs); return m.measureText(t).width + t.length * (i ? 1 : TITLE) * fs * 0.06 + fs * 0.1; }));
-  // a narrower layout: long lines broken at their middle separator
+  const SEP = '  ·  ', textW = (t, title, fs) => { const sz = (title ? TITLE : 1) * fs; m.font = font(title ? 800 : 700, sz); return m.measureText(t).width + t.length * sz * 0.06 + fs * 0.1; };
+  // flow the title's words and the items into lines no wider than wmax (mm)
+  const flow = (items, fs, wmax) => {
+    const out = [], put = (parts, sep, title) => { let cur = '';
+      for (const w of parts) { const t = cur ? cur + sep + w : w; if (cur && textW(t, title, fs) > wmax) { out.push({ t: cur, title }); cur = w; } else cur = t; }
+      if (cur) out.push({ t: cur, title }); };
+    put(items[0].split(' '), ' ', true); put(items.slice(1), SEP, false);
+    return out;
+  };
   // where the panel may go: inside the outline (cut prints) with a cell to spare, as near the middle as it can be
   const sOut = (() => { if (!G.inside) return null; const t = new Float64Array((nx + 1) * (ny + 1));
     for (let j = 0; j < ny; j++) { let row = 0; for (let i = 0; i < nx; i++) { row += G.inside[j * nx + i] ? 0 : 1; t[(j + 1) * (nx + 1) + i + 1] = t[j * (nx + 1) + i + 1] + row; } }
@@ -282,21 +292,30 @@ function engraveSpecs(G, src, o) {
     return best;
   };
   let lines = null, fs = 0, bw = 0, bh = 0, bi0 = 0, bj0 = 0;
-  // biggest letters that fit, preferring fewer, larger lines to many small ones
+  // biggest letters that fit, flowing the text into whatever block shape has room; drop detail only when tiny
   const pick = idx => idx.map(i => all[i]).filter(Boolean);
-  const n = all.length, essentials = pick([0, n - 4, n - 3, n - 1]), minimal = pick([0, n - 4, n - 3]);
-  const start = Math.min(6, Math.max(3, G.size[0] * 0.04));
-  // everything if it fits at a comfortable size (3.6 mm and up), otherwise the biggest of the shorter versions
+  const n = all.length, essentials = pick([0, n - 6, n - 5, n - 4, n - 2]), minimal = pick([0, n - 6, n - 4]);
+  const start = Math.min(7, Math.max(3, G.size[0] * 0.045));
   const tries = [];
-  for (let f = start; f >= 3.6 - 1e-9; f -= 0.2) tries.push([f, all]);
-  for (let f = start; f >= 2.0 - 1e-9; f -= 0.2) for (const ls of f >= 3.2 ? [all, essentials] : [all, essentials, minimal]) tries.push([f, ls]);
+  for (let f = start; f >= 3.4 - 1e-9; f -= 0.2) tries.push([f, all]);
+  for (let f = 3.4; f >= 2.0 - 1e-9; f -= 0.2) for (const ls of f >= 3 ? [all, essentials] : [all, essentials, minimal]) tries.push([f, ls]);
   search: for (const [f, ls] of tries) {
-    const lh = f * 1.32, wmm = widthOf(ls, f) + 2 * f, hmm = lh * (ls.length + TITLE - 1 + 0.3) + f * 0.6;
-    const w = Math.ceil(wmm / cell), h = Math.ceil(hmm / cell);
-    if (w + 4 >= nx || h + 4 >= ny) continue;
-    const p = G.inside ? fit(w, h) : { i0: Math.round((nx - 1 - w) / 2), j0: Math.round((ny - 1 - h) / 2) };
-    if (!p) continue;
-    lines = ls; fs = f; bw = w; bh = h; bi0 = p.i0; bj0 = p.j0;
+    const widest = Math.max(...ls.slice(1).map(t => textW(t, false, f)), ...ls[0].split(' ').map(t => textW(t, true, f)));
+    const full = (nx - 6) * cell - 2 * f;
+    let found = null;
+    for (let q = 0; q <= 12; q++) {
+      const wmax = widest + (full - widest) * q / 12;
+      if (wmax < widest - 1e-6) break;
+      const ls2 = flow(ls, f, wmax);
+      const nT = ls2.filter(l => l.title).length, nB = ls2.length - nT, lh = f * 1.32;
+      const wmm = Math.max(...ls2.map(l => textW(l.t, l.title, f))) + 2 * f, hmm = lh * (nT * TITLE + nB + 0.3) + f * 0.6;
+      const w = Math.ceil(wmm / cell), h = Math.ceil(hmm / cell);
+      if (w + 4 >= nx || h + 4 >= ny) continue;
+      const p = G.inside ? fit(w, h) : { i0: Math.round((nx - 1 - w) / 2), j0: Math.round((ny - 1 - h) / 2), d: Math.abs(w / h - nx / ny) };
+      if (p && (!found || p.d < found.p.d)) found = { p, ls2, w, h };
+    }
+    if (!found) continue;
+    lines = found.ls2; fs = f; bw = found.w; bh = found.h; bi0 = found.p.i0; bj0 = found.p.j0;
     break search;
   }
   if (!lines) return null;                                                       // no room for legible text
@@ -306,13 +325,13 @@ function engraveSpecs(G, src, o) {
   x.translate(bw * SS, 0); x.scale(-1, 1);                                        // mirrored: read from below
   x.fillStyle = x.strokeStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.lineJoin = 'round';
   let y = fs * 0.5;
-  lines.forEach((t, i) => {
-    const sz = (i ? 1 : TITLE) * fs, rowH = i ? lh : lh * TITLE;
-    x.font = font(i ? 700 : 800, sz * k);
+  lines.forEach(({ t, title }, i) => {
+    const sz = (title ? TITLE : 1) * fs, rowH = title ? lh * TITLE : lh;
+    x.font = font(title ? 800 : 700, sz * k);
     x.lineWidth = sz * 0.045 * k; x.letterSpacing = `${(sz * 0.06 * k).toFixed(2)}px`;   // a touch heavier, and air between letters
     const cy = (y + rowH / 2) * k;
     x.fillText(t, bw * SS / 2, cy); x.strokeText(t, bw * SS / 2, cy);
-    y += rowH + (i === 0 ? lh * 0.3 : 0);
+    y += rowH + (title && !lines[i + 1]?.title ? lh * 0.3 : 0);
   });
   // V-grooves instead of flat-bottomed recesses: the groove deepens 1.7 mm per mm in from the letter's edge
   // (walls 60° from horizontal) up to the full depth, so its "ceiling" (the print sits on it) needs no support.
@@ -336,7 +355,7 @@ function engraveSpecs(G, src, o) {
     const dist = Math.max(0, d[j * SS * W + i * SS] - 0.5) / SS * cell;   // mm from the letter's edge
     depth[j * (bw + 1) + i] = Math.min(depthMM, dist * slope);
   }
-  return { i0: bi0, j0: bj0, w: bw, h: bh, depth, lines, fs };
+  return { i0: bi0, j0: bj0, w: bw, h: bh, depth, lines: lines.map(l => l.t), fs };
 }
 
 // The resort's name, raised 1 mm, in the flattest low-lying spot that no run or lift crosses (usually a valley floor).
@@ -506,12 +525,42 @@ function buildMeshCut(G) {
     const u = top[f + e], v = top[f + (e + 1) % 3];
     if (!edges.has(key(v, u))) rim.push(u, v);
   }
+  smoothRim(pos, rim, N, cell);
   const tri = new Uint32Array((nTop * 2 + rim.length) * 3);
   tri.set(top);
   let t = top.length;
   for (let r = 0; r < rim.length; r += 2) { const u = rim[r], v = rim[r + 1]; tri[t++] = v; tri[t++] = u; tri[t++] = u + N; tri[t++] = v; tri[t++] = u + N; tri[t++] = v + N; }
   for (let f = 0; f < top.length; f += 3) { tri[t++] = top[f] + N; tri[t++] = top[f + 2] + N; tri[t++] = top[f + 1] + N; }
   return { pos, tri, nTop };
+}
+
+// The rim still steps from grid point to grid point; slide its points (top and bottom together) along the
+// outline's own curve so the walls run smooth. Taubin smoothing keeps the shape from shrinking, and each
+// point stays within 0.6 cell of its grid spot so no top triangle folds over.
+function smoothRim(pos, rim, N, cell) {
+  const nb = new Map();
+  const link = (u, v) => { (nb.get(u) || nb.set(u, []).get(u)).push(v); };
+  for (let r = 0; r < rim.length; r += 2) { link(rim[r], rim[r + 1]); link(rim[r + 1], rim[r]); }
+  const ids = [...nb.keys()], n = ids.length, at = new Map(ids.map((k, i) => [k, i]));
+  const x0 = new Float64Array(n), y0 = new Float64Array(n);
+  ids.forEach((k, i) => { x0[i] = pos[3 * k]; y0[i] = pos[3 * k + 1]; });
+  let x = Float64Array.from(x0), y = Float64Array.from(y0);
+  const nbi = ids.map(k => nb.get(k).map(v => at.get(v))), lim = 0.6 * cell;
+  const step = f => {
+    const nx_ = new Float64Array(n), ny_ = new Float64Array(n);
+    for (let i = 0; i < n; i++) {
+      let sx = 0, sy = 0; for (const q of nbi[i]) { sx += x[q]; sy += y[q]; }
+      const m = nbi[i].length;
+      nx_[i] = x[i] + f * (sx / m - x[i]); ny_[i] = y[i] + f * (sy / m - y[i]);
+    }
+    x = nx_; y = ny_;
+  };
+  for (let it = 0; it < 12; it++) { step(0.5); step(-0.53); }
+  ids.forEach((k, i) => {
+    let dx = x[i] - x0[i], dy = y[i] - y0[i]; const d = Math.hypot(dx, dy);
+    if (d > lim) { dx *= lim / d; dy *= lim / d; }
+    for (const v of [k, k + N]) { pos[3 * v] = x0[i] + dx; pos[3 * v + 1] = y0[i] + dy; }
+  });
 }
 
 function flipIfInside(M) {   // turn every face if the signed volume came out negative
