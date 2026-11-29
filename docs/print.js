@@ -211,6 +211,14 @@ function buildGrid(src, o, cell) {
   const lg = { nx, ny, cell, Z0, Z, lift, run, inside };
   const text = !(o.label && src.name) ? null : o.nameAt ? placeLabel(lg, src.name, o.width, o.nameAt, o.nameAt.rot)
     : placeLabel(lg, src.name, o.width, null, rot, true) || (rot && inside ? placeLabel(lg, src.name, o.width, null, 0, true) : null) || placeLabel(lg, src.name, o.width, null, rot);
+  // a cut print starts its base at the lowest ground inside the outline, not the lowest in the whole box around it
+  if (inside) {
+    let lo = Infinity, hi = -Infinity;
+    for (let k = 0; k < N; k++) if (inside[k]) { if (H[k] < lo) lo = H[k]; if (H[k] > hi) hi = H[k]; }
+    const d = (lo - hmin) * mmPerM * o.exag;
+    if (d > 0) for (let k = 0; k < N; k++) { Z0[k] -= d; Z[k] = Math.max(0.6, Z[k] - d); }
+    hmin = lo; hmax = hi;
+  }
 
   // colour slot per grid point
   const pal = palette(o.colors, src.conv);
@@ -269,21 +277,24 @@ function placeHang(G, at) {   // -> one slot over the centre of mass, or two at 
   // and never lower than the top 30% of the print, whatever the outline does
   let gTop = ny, gBot = 0; for (let k = 0; k < N; k++) if (!In || In[k]) { const j = (k / nx) | 0; gTop = Math.min(gTop, j); gBot = Math.max(gBot, j); }
   const lowest = gTop + 0.3 * (gBot - gTop);
-  const probe = (ic, j0, free) => {   // a slot whose entry hole is in column ic, footprint starting at row j0
-    if (j0 > lowest || (!free && j0 > topOf(ic) + edge + band)) return null;
-    const i0 = Math.floor(ic - R / cell) - pad, i1 = Math.ceil(ic + R / cell) + pad, j1 = j0 + hj;
-    if (i0 - edge < 0 || i1 + edge >= nx || j1 + edge >= ny) return null;
-    if (out(i0 - edge, j0 - edge, i1 + edge, j1 + edge) || thinS(i0, j0, i1, j1)) return null;
+  const r = R + pad * cell;
+  // a slot with its entry hole centred at (x, y) mm and the screw end L further along (ax, ay); north up is (0, 1)
+  const probeAt = (x, y, ax = 0, ay = 1, check = true) => {
+    const x2 = x + ax * L, y2 = y + ay * L;
+    const i0 = Math.floor((Math.min(x, x2) - r) / cell), i1 = Math.ceil((Math.max(x, x2) + r) / cell);
+    const j0 = Math.floor(ny - 1 - (Math.max(y, y2) + r) / cell), j1 = Math.ceil(ny - 1 - (Math.min(y, y2) - r) / cell);
+    if (i0 < 0 || j0 < 0 || i1 >= nx || j1 >= ny) return null;
+    if (check && (i0 - edge < 0 || j0 - edge < 0 || i1 + edge >= nx || j1 + edge >= ny)) return null;
+    if (check && (out(i0 - edge, j0 - edge, i1 + edge, j1 + edge) || thinS(i0, j0, i1, j1))) return null;
     let thin = Infinity; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) thin = Math.min(thin, Z[j * nx + i]);
-    // the entry hole's centre: the south end of the slot; the screw ends up at the north end
-    return { x: ic * cell, y: (ny - 1 - j1) * cell + pad * cell + R, i0, i1, j0, j1, cap: Math.min(R - 0.15, thin - z1 - skin) };
+    return { x, y, ax, ay, i0, i1, j0, j1, cap: Math.max(0, Math.min(R - 0.15, thin - z1 - skin)) };
   };
-  if (at !== undefined) return at && at.map(h => {   // reuse spots found on the preview's grid, so the file matches it
-    const ic = h.x / cell, j1 = Math.round(ny - 1 - (h.y - pad * cell - R) / cell);
-    const i0 = Math.floor(ic - R / cell) - pad, i1 = Math.ceil(ic + R / cell) + pad, j0 = j1 - hj;
-    let thin = Infinity; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) thin = Math.min(thin, Z[j * nx + i]);
-    return { x: h.x, y: (ny - 1 - j1) * cell + pad * cell + R, i0, i1, j0, j1, cap: Math.max(0, Math.min(R - 0.15, thin - z1 - skin)) };
-  });
+  // north up, entry hole in column ic, footprint starting at row j0
+  const probe = (ic, j0, free, anywhere) => {
+    if (!anywhere && (j0 > lowest || (!free && j0 > topOf(ic) + edge + band))) return null;
+    return probeAt(ic * cell, (ny - 1 - j0) * cell - L - r);
+  };
+  if (at !== undefined) return at && at.map(h => probeAt(h.x, h.y, h.ax, h.ay, false));   // the preview's spots, so the file matches it
   // one slot straight above the centre of mass, as close to the top as fits; a millimetre or three further down
   // wins if the print is thick enough there for most of the 45° roof (the rest is a short bridge)
   const t0 = topOf(ci) + edge;
@@ -296,14 +307,32 @@ function placeHang(G, at) {   // -> one slot over the centre of mass, or two at 
   if (first) return first;
   // no room straight above it (say the outline dips there): two slots, hung on two screws at the same height,
   // which hold it level wherever the centre of mass is between them
-  for (let j0 = edge; j0 + hj + edge < ny; j0++) {
-    let a = null, b = null;
-    // each near the top on its own side; where the outline's top differs, the higher one sits a little deeper
-    for (let d = Math.round(12 / cell); (!a || !b) && (ci - d >= 0 || ci + d < nx); d++) {
-      a = a || probe(ci - d, j0, true);
-      b = b || probe(ci + d, j0, true);
+  const pair = anywhere => {
+    for (let j0 = edge; j0 + hj + edge < ny; j0++) {
+      let a = null, b = null;
+      for (let d = Math.round(12 / cell); (!a || !b) && (ci - d >= 0 || ci + d < nx); d++) {
+        a = a || probe(ci - d, j0, true, anywhere);
+        b = b || probe(ci + d, j0, true, anywhere);
+      }
+      if (a && b && (anywhere || j0 <= Math.max(topOf(a.x / cell), topOf(b.x / cell)) + edge + band)) return [a, b];
     }
-    if (a && b && j0 <= Math.max(topOf(a.x / cell), topOf(b.x / cell)) + edge + band) return [a, b];
+    return null;
+  };
+  const p2 = pair(false); if (p2) return p2;
+  // still north up but further down: one slot anywhere above the centre of mass, then two level slots anywhere
+  for (let j0 = edge; (ny - 1 - j0) * cell - r > (ny - 1 - cj) * cell + 10; j0++) { const s = probe(ci, j0, true, true); if (s) return [s]; }
+  const p3 = pair(true); if (p3) return p3;
+  // last resort: one slot turned off north, its screw straight above the centre of mass when hung (least turn first)
+  const Cx = ci * cell, Cy = (ny - 1 - cj) * cell, cand = [];
+  for (let y = 0; y <= (ny - 1) * cell; y += 2) for (let x = 0; x <= (nx - 1) * cell; x += 2) {
+    const dx = x - Cx, dy = y - Cy, d = Math.hypot(dx, dy);
+    if (d < 15) continue;
+    cand.push([Math.acos(Math.max(-1, Math.min(1, dy / d))), -d, x, y, dx / d, dy / d]);
+  }
+  cand.sort((p, q) => p[0] - q[0] || p[1] - q[1]);
+  for (const [tilt, , x, y, ax, ay] of cand) {
+    const s = probeAt(x - ax * L, y - ay * L, ax, ay);
+    if (s) { s.tilt = Math.round(tilt / DEG) * Math.sign(ax || 1); return [s]; }
   }
   return null;
 }
@@ -324,8 +353,8 @@ function hangPatches(slots, pos, nx, N) {
 }
 // Mesh for the keyhole, joined to the bottom along the grid loop round its footprint (loop: bottom vertex ids).
 function hangPatch(H, pos, loop) {
-  const { R, rO, wS, L, zL, z1 } = HANG, cx = H.x, cy = H.y, ex = cx, ey = cy + L;
-  const segD = (px, py) => { const t = Math.max(0, Math.min(1, (py - cy) / L)), dx = px - cx, dy = py - (cy + t * L); return Math.hypot(dx, dy); };
+  const { R, rO, wS, L, zL, z1 } = HANG, cx = H.x, cy = H.y, ax = H.ax ?? 0, ay = H.ay ?? 1;
+  const segD = (px, py) => { const t = Math.max(0, Math.min(1, ((px - cx) * ax + (py - cy) * ay) / L)); return Math.hypot(px - cx - t * L * ax, py - cy - t * L * ay); };
   const inO = (px, py) => Math.hypot(px - cx, py - cy) <= rO || segD(px, py) <= wS;
   const ray = (th, test) => { let lo = 0, hi = L + R + 1; const c = Math.cos(th), s = Math.sin(th);
     for (let it = 0; it < 32; it++) { const m = (lo + hi) / 2; if (test(cx + m * c, cy + m * s)) lo = m; else hi = m; } return lo; };
@@ -361,7 +390,7 @@ function hangPatch(H, pos, loop) {
   // the roof: rings closing in at 45°, then a small flat top
   let prev = H1; const steps = Math.max(2, Math.ceil(H.cap / 0.4));
   for (let s = 1; s <= steps; s++) { const t = H.cap * s / steps, cur = ring(Hs(t), z1 + t); band(prev, cur, down); prev = cur; }
-  const top = add(cx, cy + L / 2, z1 + H.cap);
+  const top = add(cx + ax * L / 2, cy + ay * L / 2, z1 + H.cap);
   for (let k = 0; k < M; k++) tri(prev[k], prev[(k + 1) % M], top, down);
   return { V, T };
 }
@@ -489,6 +518,17 @@ function engraveSpecs(G, src, o) {
 
 // The resort's name, raised 1 mm, in the flattest low-lying spot that no run or lift crosses (usually a valley floor).
 // Smooths away the textures under it so the letters read. Returns the letter mask (0..1 per grid point).
+// A compass rose C across, centred at the origin, north up: an N over a four-point star (north arm longest)
+const ROSE = 1.9;   // extra width it takes beside the name, in letter heights
+function compassRose(x, C, fs) {
+  x.font = `800 ${C * 0.34}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
+  x.fillText('N', 0, -C * 0.33);
+  const cy = C * 0.16, n = C * 0.36, s = C * 0.3, e = C * 0.3, w = C * 0.075;
+  x.beginPath();
+  x.moveTo(0, cy - n); x.lineTo(w, cy - w); x.lineTo(e, cy); x.lineTo(w, cy + w);
+  x.lineTo(0, cy + s); x.lineTo(-w, cy + w); x.lineTo(-e, cy); x.lineTo(-w, cy - w); x.closePath();
+  x.fill();
+}
 function placeLabel(g, name, width, at, rot = 0, mustFit = false) {   // mustFit: give up rather than grow a cut outline   // at: centre and size in mm, to reuse a spot found earlier; rot: quarter turns
   const { nx, ny, cell, Z0, Z } = g;
   const font = px => `700 ${px}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
@@ -496,9 +536,12 @@ function placeLabel(g, name, width, at, rot = 0, mustFit = false) {   // mustFit
   meas.font = font(100);
   const per100 = meas.measureText(name).width / 100;
   let fs0 = Math.max(4, width * 0.045) / cell;                    // letter height in cells
-  fs0 = Math.min(fs0, (rot % 2 ? ny : nx) * 0.8 / Math.max(1, per100));   // long names get smaller letters
+  const room = (rot % 2 ? ny : nx) * 0.8;
+  // the compass rose comes along unless it would make the letters smaller (a long name on a small print)
+  const rose = at ? at.rose !== false : fs0 * (per100 + ROSE) <= room;
+  fs0 = Math.min(fs0, room / Math.max(1, per100 + (rose ? ROSE : 0)));   // long names get smaller letters
   const dims = fs => {
-    const tw = Math.ceil(per100 * fs + fs * 0.8), th = Math.ceil(fs * 1.6);   // the text's own width and height
+    const tw = Math.ceil(per100 * fs + fs * 0.8 + (rose ? ROSE : 0) * fs), th = Math.ceil(fs * 1.6);   // the text (and compass rose) width and height
     return rot % 2 ? [th, tw] : [tw, th];                                      // its footprint on the grid
   };
   const margin = Math.ceil(2 / cell);
@@ -554,7 +597,9 @@ function placeLabel(g, name, width, at, rot = 0, mustFit = false) {   // mustFit
   const SS = 3, cv = new OffscreenCanvas(bw * SS, bh * SS), x = cv.getContext('2d', { willReadFrequently: true });
   x.font = font(fs * SS); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
   x.translate(bw * SS / 2, bh * SS / 2); x.rotate(rot * Math.PI / 2);
-  x.fillText(name, 0, fs * SS * 0.05);
+  const tw = per100 * fs * SS, C = 1.55 * fs * SS;   // compass rose to the left of the name, pointing to true north
+  x.fillText(name, rose ? ROSE * fs * SS / 2 : 0, fs * SS * 0.05);
+  if (rose) { x.save(); x.translate(-(tw + ROSE * fs * SS) / 2 + C / 2 - fs * SS * 0.1, 0); x.rotate(-rot * Math.PI / 2); compassRose(x, C, fs * SS); x.restore(); }
   const px = x.getImageData(0, 0, bw * SS, bh * SS).data, mask = new Float32Array(Z.length);
   for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) {
     let a = 0;
@@ -565,7 +610,7 @@ function placeLabel(g, name, width, at, rot = 0, mustFit = false) {   // mustFit
     // no textures around the letters; the letters follow the ground 1 mm proud of it
     Z[k] = Z0[k] + 1.0 * a;
   }
-  mask.box = { x: (best.i0 + bw / 2) * cell, y: (best.j0 + bh / 2) * cell, size: fs * cell, w: bw * cell, h: bh * cell, rot };
+  mask.box = { x: (best.i0 + bw / 2) * cell, y: (best.j0 + bh / 2) * cell, size: fs * cell, w: bw * cell, h: bh * cell, rot, rose };
   return mask;
 }
 
@@ -1260,7 +1305,7 @@ export function openPrint({ S, viewer }) {
       const tris = cells * 2 + 4 * Math.sqrt(cells) * 2;
       const mb = o.format === 'stl' ? tris * 50 / 1e6 : eo.colors === 'full' ? tris * 16 / 1e6 + 12 : tris * (eo.colors === 'mono' ? 14 : 18) / 1e6;
       const big = Math.max(G.size[0], G.size[1]) > 256;
-      info.innerHTML = `<b>${Math.round(G.size[0])} × ${Math.round(G.size[1])} × ${Math.round(G.size[2])} mm</b><span>1:${(Math.round(G.scale / 100) * 100).toLocaleString('en-US')} · about ${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB</span>${big ? '<em>Larger than a 256 mm print bed</em>' : ''}${o.hang !== false && !G.hang ? '<em>No room for the wall slot near the top edge; a thicker base helps</em>' : G.hang?.length === 2 ? '<em>Two wall slots: hang on two screws at the same height</em>' : ''}`;
+      info.innerHTML = `<b>${Math.round(G.size[0])} × ${Math.round(G.size[1])} × ${Math.round(G.size[2])} mm</b><span>1:${(Math.round(G.scale / 100) * 100).toLocaleString('en-US')} · about ${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB</span>${big ? '<em>Larger than a 256 mm print bed</em>' : ''}${o.hang !== false && !G.hang ? '<em>Too thin or small for a wall slot; a thicker base helps</em>' : G.hang?.length === 2 ? '<em>Two wall slots: hang on two screws at the same height</em>' : G.hang?.[0].tilt ? `<em>No room for a north-up wall slot: it hangs turned ${Math.abs(G.hang[0].tilt)}° ${G.hang[0].tilt > 0 ? 'anticlockwise' : 'clockwise'}</em>` : ''}`;
       legend.innerHTML = G.pal ? `<span class="plab">Filaments</span><div>${G.pal.map((p, i) => `<span><i style="background:${p.hex}"></i><b>${i + 1}</b> ${esc(p.name)}</span>`).join('')}</div>` : '';
       note.textContent = eo.colors === 'full' ? 'Textured, for full-color printers: Stratasys PolyJet via GrabCAD Print, HP Multi Jet Fusion, Mimaki, and print services'
         : o.format === '3mf' && eo.colors !== 'mono' ? 'Colors are painted for Bambu Studio, OrcaSlicer and PrusaSlicer' : '';
@@ -1276,7 +1321,7 @@ export function openPrint({ S, viewer }) {
       o = resolveWidth(src, effective(readForm(form)));
       // the name's spot is searched for on the preview's grid, so the file matches what the preview showed
       const pg = buildGrid(src, { ...o, colors: 'mono', specs: false }, Math.max(0.25, o.width / PREVIEW_CELLS));
-      const nb = o.label ? pg.nameBox : null, hangAt = o.hang !== false ? (pg.hang || null) && pg.hang.map(h => ({ x: h.x, y: h.y })) : undefined;
+      const nb = o.label ? pg.nameBox : null, hangAt = o.hang !== false ? (pg.hang || null) && pg.hang.map(h => ({ x: h.x, y: h.y, ax: h.ax, ay: h.ay })) : undefined;
       const G = buildGrid(src, { ...o, nameAt: nb, hangAt }, Math.max(0.25, o.width / MAX_CELLS));
       const M = buildMesh(G);
       const name = `${r.name} · Slope Spy`;
