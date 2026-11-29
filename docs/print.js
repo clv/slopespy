@@ -13,7 +13,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 
 // ---------- settings (remembered per browser) ----------
 const KEY = 'sc.print';
-const factory = viewer => ({ format: 'stl', colors: 'mono', relief: true, label: true, width: 150, size: 'width', scale: 50000, exag: viewer.exag, area: 'model', margin: 20, shape: 'rect', specs: true, base: 4 });
+const factory = viewer => ({ format: 'stl', colors: 'mono', relief: true, label: true, width: 150, size: 'width', scale: 50000, exag: viewer.exag, area: 'model', margin: 20, shape: 'rect', specs: true, hang: true, base: 4 });
 function loadOpts(viewer) {
   let o = {};
   try { o = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch {}
@@ -235,8 +235,111 @@ function buildGrid(src, o, cell) {
   let zmax = 0; for (let k = 0; k < N; k++) if (Z[k] > zmax) zmax = Z[k];
   const G = { nx, ny, cell, Z, slot, pal, size: [(nx - 1) * cell, (ny - 1) * cell, zmax], scale: 1000 / mmPerM, rot,
     region: { z, px0, py0, px1, py1, mmPerPx }, nameBox: text?.box || null, elev: [hmin, hmax], inside };
+  if (o.hang !== false) G.hang = placeHang(G);
   if (o.specs !== false) G.under = engraveSpecs(G, src, o);
   return G;
+}
+
+// A keyhole on the underside for hanging the print on a screw, north up. Printed upside down (bottom on the plate):
+// a 2 mm lip with the shank slot, a wider channel above it for the screw head, and a roof that closes in at 45°
+// so it needs no supports (a short flat bridge remains only where the print is too thin for the full peak).
+// It sits straight above the centre of mass so the print hangs level, as far north as it fits.
+const HANG = { R: 5.0, rO: 4.6, wS: 2.4, L: 12, zL: 2.0, z1: 5.2, skin: 1.2 };
+function placeHang(G) {   // -> one slot over the centre of mass, or two at the same height either side of it, or null
+  const { nx, ny, cell, Z, inside: In } = G, { R, L, z1, skin } = HANG;
+  let sm = 0, sx = 0, sy = 0;
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (In && !In[k]) continue; sm += Z[k]; sx += Z[k] * i; sy += Z[k] * j; }
+  const ci = sx / sm, cj = sy / sm, edge = Math.ceil(5 / cell), pad = Math.ceil(1.5 / cell);
+  const hj = Math.ceil((L + 2 * R) / cell) + 2 * pad;                  // footprint height in cells (north to south)
+  const sat = bad => { const t = new Float64Array((nx + 1) * (ny + 1));
+    for (let j = 0; j < ny; j++) { let row = 0; for (let i = 0; i < nx; i++) { row += bad(j * nx + i) ? 1 : 0; t[(j + 1) * (nx + 1) + i + 1] = t[j * (nx + 1) + i + 1] + row; } }
+    return (i0, j0, i1, j1) => t[(j1 + 1) * (nx + 1) + i1 + 1] - t[j0 * (nx + 1) + i1 + 1] - t[(j1 + 1) * (nx + 1) + i0] + t[j0 * (nx + 1) + i0]; };
+  const out = sat(k => In && !In[k]), thinS = sat(k => Z[k] < z1 + skin + 1.5);
+  const probe = (ic, j0) => {   // a slot whose entry hole is in column ic, footprint starting at row j0
+    const i0 = Math.floor(ic - R / cell) - pad, i1 = Math.ceil(ic + R / cell) + pad, j1 = j0 + hj;
+    if (i0 - edge < 0 || i1 + edge >= nx || j1 + edge >= ny) return null;
+    if (out(i0 - edge, j0 - edge, i1 + edge, j1 + edge) || thinS(i0, j0, i1, j1)) return null;
+    let thin = Infinity; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) thin = Math.min(thin, Z[j * nx + i]);
+    // the entry hole's centre: the south end of the slot; the screw ends up at the north end
+    return { x: ic * cell, y: (ny - 1 - j1) * cell + pad * cell + R, i0, i1, j0, j1, cap: Math.min(R - 0.15, thin - z1 - skin) };
+  };
+  // the screw sits at least 10 mm north of the centre of mass; as far north as fits, but a spot a little further
+  // south wins if it is thick enough for the full 45° peak
+  const rows = []; for (let j0 = edge; j0 + (pad * cell + 2 * R) / cell < cj - 10 / cell; j0++) rows.push(j0);
+  let first = null;
+  for (const j0 of rows) {
+    const s = probe(ci, j0); if (!s) continue;
+    if (s.cap >= R - 0.15) return [s];
+    first = first || [s];
+    if (j0 + hj > cj - 15 / cell) break;
+  }
+  if (first) return first;
+  // no room straight above it (say the outline dips there): two slots, hung on two screws at the same height,
+  // which hold it level wherever the centre of mass is between them
+  for (let j0 = edge; j0 + hj + edge < ny; j0++) {
+    let a = null, b = null;
+    for (let d = Math.round(12 / cell); (!a || !b) && (ci - d >= 0 || ci + d < nx); d++) { a = a || probe(ci - d, j0); b = b || probe(ci + d, j0); }
+    if (a && b) return [a, b];
+  }
+  return null;
+}
+// Every slot's mesh, its vertices appended to pos (returns the grown pos and the faces)
+function hangPatches(slots, pos, nx, N) {
+  const T = [];
+  for (const g of slots) {
+    const loop = [];
+    for (let i = g.i0; i < g.i1; i++) loop.push(g.j0 * nx + i + N);
+    for (let j = g.j0; j < g.j1; j++) loop.push(j * nx + g.i1 + N);
+    for (let i = g.i1; i > g.i0; i--) loop.push(g.j1 * nx + i + N);
+    for (let j = g.j1; j > g.j0; j--) loop.push(j * nx + g.i0 + N);
+    const p = hangPatch(g, pos, loop);
+    const p2 = new Float32Array(pos.length + p.V.length); p2.set(pos); p2.set(p.V, pos.length); pos = p2;
+    for (const v of p.T) T.push(v);
+  }
+  return { pos, patch: { T } };
+}
+// Mesh for the keyhole, joined to the bottom along the grid loop round its footprint (loop: bottom vertex ids).
+function hangPatch(H, pos, loop) {
+  const { R, rO, wS, L, zL, z1 } = HANG, cx = H.x, cy = H.y, ex = cx, ey = cy + L;
+  const segD = (px, py) => { const t = Math.max(0, Math.min(1, (py - cy) / L)), dx = px - cx, dy = py - (cy + t * L); return Math.hypot(dx, dy); };
+  const inO = (px, py) => Math.hypot(px - cx, py - cy) <= rO || segD(px, py) <= wS;
+  const ray = (th, test) => { let lo = 0, hi = L + R + 1; const c = Math.cos(th), s = Math.sin(th);
+    for (let it = 0; it < 32; it++) { const m = (lo + hi) / 2; if (test(cx + m * c, cy + m * s)) lo = m; else hi = m; } return lo; };
+  const M = 720, th = Array.from({ length: M }, (_, k) => -Math.PI + 2 * Math.PI * (k + 0.5) / M);
+  const V = [], T = [], base = pos.length / 3;
+  const P = i => i < base ? [pos[3 * i], pos[3 * i + 1], pos[3 * i + 2]] : V.slice(3 * (i - base), 3 * (i - base) + 3);
+  const add = (x, y, z) => { V.push(x, y, z); return base + V.length / 3 - 1; };
+  const tri = (a, b, c, w) => {   // w: a direction the face should point along
+    const A = P(a), B = P(b), C = P(c);
+    const ux = B[0] - A[0], uy = B[1] - A[1], uz = B[2] - A[2], vx = C[0] - A[0], vy = C[1] - A[1], vz = C[2] - A[2];
+    const n = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+    if (n[0] * w[0] + n[1] * w[1] + n[2] * w[2] < 0) T.push(a, c, b); else T.push(a, b, c);
+  };
+  const ring = (test, z) => th.map(t => { const r = ray(t, test); return add(cx + r * Math.cos(t), cy + r * Math.sin(t), z); });
+  const inward = (a, b) => { const A = P(a), B = P(b); return [cx - (A[0] + B[0]) / 2, cy - (A[1] + B[1]) / 2, 0]; };
+  const band = (lo, hi, w) => { for (let k = 0; k < M; k++) { const k2 = (k + 1) % M; const d = w || inward(lo[k], lo[k2]); tri(lo[k], lo[k2], hi[k2], d); tri(lo[k], hi[k2], hi[k], d); } };
+  const O0 = ring(inO, 0), O2 = ring(inO, zL);
+  const Hs = t => (px, py) => segD(px, py) <= R - t;
+  const H2 = ring(Hs(0), zL), H1 = ring(Hs(0), z1);
+  // bottom: the grid loop to the keyhole opening, zipped by angle round the entry hole's centre
+  const ang = i => { const [x, y] = P(i); return Math.atan2(y - cy, x - cx); };
+  const A = loop.map(i => [ang(i), i]).sort((a, b) => a[0] - b[0]);
+  const nA = A.length, down = [0, 0, -1], up = [0, 0, 1];
+  let a = 0, b = 0;
+  const aAng = q => A[q % nA][0] + (q >= nA ? 2 * Math.PI : 0), bAng = q => th[q % M] + (q >= M ? 2 * Math.PI : 0);
+  while (a < nA || b < M) {
+    if (b >= M || (a < nA && aAng(a + 1) <= bAng(b + 1))) { tri(A[a % nA][1], A[(a + 1) % nA][1], O0[b % M], down); a++; }
+    else { tri(A[a % nA][1], O0[(b + 1) % M], O0[b % M], down); b++; }
+  }
+  band(O0, O2);                 // the lip's edge
+  band(O2, H2, up);             // the lip's top, where the screw head bears
+  band(H2, H1);                 // the channel's sides
+  // the roof: rings closing in at 45°, then a small flat top
+  let prev = H1; const steps = Math.max(2, Math.ceil(H.cap / 0.4));
+  for (let s = 1; s <= steps; s++) { const t = H.cap * s / steps, cur = ring(Hs(t), z1 + t); band(prev, cur, down); prev = cur; }
+  const top = add(cx, cy + L / 2, z1 + H.cap);
+  for (let k = 0; k < M; k++) tri(prev[k], prev[(k + 1) % M], top, down);
+  return { V, T };
 }
 
 // The print's details, engraved 0.6 mm into the underside, mirrored so they read with the print turned over
@@ -281,11 +384,13 @@ function engraveSpecs(G, src, o) {
     return (i0, j0, w, h) => t[(j0 + h) * (nx + 1) + i0 + w] - t[j0 * (nx + 1) + i0 + w] - t[(j0 + h) * (nx + 1) + i0] + t[j0 * (nx + 1) + i0]; })();
   let cx = (nx - 1) / 2, cy = (ny - 1) / 2;
   if (G.inside) { let sx = 0, sy = 0, n = 0; for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (G.inside[j * nx + i]) { sx += i; sy += j; n++; } cx = sx / n; cy = sy / n; }
+  const Hk = G.hang || [], gap = Math.ceil(2 / cell);
   const fit = (bw, bh) => {
     let best = null;
     const step = Math.max(1, Math.round(1 / cell));
     for (let j0 = 2; j0 + bh < ny - 2; j0 += step) for (let i0 = 2; i0 + bw < nx - 2; i0 += step) {
       if (sOut && sOut(i0 - 1, j0 - 1, bw + 3, bh + 3)) continue;
+      if (Hk.some(h => i0 < h.i1 + gap && i0 + bw > h.i0 - gap && j0 < h.j1 + gap && j0 + bh > h.j0 - gap)) continue;
       const d = (i0 + bw / 2 - cx) ** 2 + (j0 + bh / 2 - cy) ** 2;
       if (!best || d < best.d) best = { d, i0, j0 };
     }
@@ -311,7 +416,7 @@ function engraveSpecs(G, src, o) {
       const wmm = Math.max(...ls2.map(l => textW(l.t, l.title, f))) + 2 * f, hmm = lh * (nT * TITLE + nB + 0.3) + f * 0.6;
       const w = Math.ceil(wmm / cell), h = Math.ceil(hmm / cell);
       if (w + 4 >= nx || h + 4 >= ny) continue;
-      const p = G.inside ? fit(w, h) : { i0: Math.round((nx - 1 - w) / 2), j0: Math.round((ny - 1 - h) / 2), d: Math.abs(w / h - nx / ny) };
+      const p = G.inside || G.hang ? fit(w, h) : { i0: Math.round((nx - 1 - w) / 2), j0: Math.round((ny - 1 - h) / 2), d: Math.abs(w / h - nx / ny) };
       if (p && (!found || p.d < found.p.d)) found = { p, ls2, w, h };
     }
     if (!found) continue;
@@ -499,22 +604,24 @@ function shapeMask(ski, nx, ny, r, soft = 0) {   // soft: how much to round the 
 // Watertight mesh for a cut print: top and bottom triangles wherever all three corners are inside the shape,
 // walls along every edge only one top triangle uses. Diagonal halves of cells keep the outline from stair-stepping.
 function buildMeshCut(G) {
-  const { nx, ny, cell, Z, inside: In } = G, N = nx * ny, U = G.under;
-  const pos = new Float32Array(N * 2 * 3);
+  const { nx, ny, cell, Z } = G, N = nx * ny, U = G.under, Hg = G.hang, In = G.inside || new Uint8Array(N).fill(1);
+  let pos = new Float32Array(N * 2 * 3);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i, x = i * cell, y = (ny - 1 - j) * cell;
     pos.set([x, y, Z[k]], 3 * k); pos.set([x, y, 0], 3 * (N + k));
   }
   for (let j = 0; U && j <= U.h; j++) for (let i = 0; i <= U.w; i++) pos[3 * (N + (U.j0 + j) * nx + U.i0 + i) + 2] = U.depth[j * (U.w + 1) + i];
-  const top = [];
+  const top = [], hole = [];   // hole: per top triangle, whether its cell lies in the keyhole's footprint
   for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
-    const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
+    const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1, n0 = top.length;
     // split along the diagonal that keeps the most of a partly-inside cell
     if (In[a] && In[b] && In[c] && In[d]) top.push(a, c, b, b, c, d);
     else if (In[a] && In[c] && In[b]) top.push(a, c, b);
     else if (In[b] && In[c] && In[d]) top.push(b, c, d);
     else if (In[a] && In[c] && In[d]) top.push(a, c, d);
     else if (In[a] && In[d] && In[b]) top.push(a, d, b);
+    const h = Hg && Hg.some(g => i >= g.i0 && i < g.i1 && j >= g.j0 && j < g.j1);
+    for (let q = n0; q < top.length; q += 3) hole.push(h);
   }
   const nTop = top.length / 3;
   // boundary edges: directed edges whose reverse no top triangle uses
@@ -525,12 +632,22 @@ function buildMeshCut(G) {
     const u = top[f + e], v = top[f + (e + 1) % 3];
     if (!edges.has(key(v, u))) rim.push(u, v);
   }
-  smoothRim(pos, rim, N, cell);
-  const tri = new Uint32Array((nTop * 2 + rim.length) * 3);
+  if (G.inside) smoothRim(pos, rim, N, cell);
+  let patch = null;
+  if (Hg) ({ pos, patch } = hangPatches(Hg, pos, nx, N));
+  const nBot = hole.filter(h => !h).length, nP = patch ? patch.T.length : 0;
+  const tri = new Uint32Array((nTop + nBot + rim.length) * 3 + nP);
   tri.set(top);
   let t = top.length;
   for (let r = 0; r < rim.length; r += 2) { const u = rim[r], v = rim[r + 1]; tri[t++] = v; tri[t++] = u; tri[t++] = u + N; tri[t++] = v; tri[t++] = u + N; tri[t++] = v + N; }
-  for (let f = 0; f < top.length; f += 3) { tri[t++] = top[f] + N; tri[t++] = top[f + 2] + N; tri[t++] = top[f + 1] + N; }
+  let bz = 0;   // which way the bottom faces point, so the keyhole's faces can match
+  for (let f = 0; f < top.length; f += 3) {
+    if (hole[f / 3]) continue;
+    const a = top[f] + N, b = top[f + 2] + N, c = top[f + 1] + N;
+    if (!bz) bz = Math.sign((pos[3 * b] - pos[3 * a]) * (pos[3 * c + 1] - pos[3 * a + 1]) - (pos[3 * b + 1] - pos[3 * a + 1]) * (pos[3 * c] - pos[3 * a]));
+    tri[t++] = a; tri[t++] = b; tri[t++] = c;
+  }
+  if (patch) for (let f = 0; f < nP; f += 3) { const [a, b, c] = patch.T.slice(f, f + 3); if (bz > 0) { tri[t++] = a; tri[t++] = c; tri[t++] = b; } else { tri[t++] = a; tri[t++] = b; tri[t++] = c; } }
   return { pos, tri, nTop };
 }
 
@@ -576,8 +693,8 @@ function flipIfInside(M) {   // turn every face if the signed volume came out ne
 // Watertight mesh: top surface, four walls down to z=0, a flat bottom; outward-facing triangles.
 function buildMesh(G) {
   if (G.inside) return flipIfInside(buildMeshCut(G));
-  const { nx, ny, cell, Z } = G, N = nx * ny;
-  const pos = new Float32Array(N * 2 * 3);
+  const { nx, ny, cell, Z } = G, N = nx * ny, Hg = G.hang;
+  let pos = new Float32Array(N * 2 * 3);
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
     const k = j * nx + i, x = i * cell, y = (ny - 1 - j) * cell;   // north up
     pos.set([x, y, Z[k]], 3 * k); pos.set([x, y, 0], 3 * (N + k));
@@ -592,8 +709,15 @@ function buildMesh(G) {
   loop.reverse();   // run the rim the opposite way to the top surface's own boundary edges
   const U = G.under;
   for (let j = 0; U && j <= U.h; j++) for (let i = 0; i <= U.w; i++) pos[3 * (N + (U.j0 + j) * nx + U.i0 + i) + 2] = U.depth[j * (U.w + 1) + i];
-  const nWall = (loop.length - 1) * 2, nBot = U ? 2 * U.w * U.h + 2 * (nx - 1 + ny - 1 + U.w + U.h) : loop.length - 3;
-  const tri = new Uint32Array((nTop + nWall + nBot) * 3);
+  // the gridded part of the bottom: the engraved panel, grown to take in the keyhole's footprint
+  let Pn = U ? { i0: U.i0, j0: U.j0, i1: U.i0 + U.w, j1: U.j0 + U.h } : null;
+  for (const g of Hg || []) Pn = Pn ? { i0: Math.min(Pn.i0, g.i0), j0: Math.min(Pn.j0, g.j0), i1: Math.max(Pn.i1, g.i1), j1: Math.max(Pn.j1, g.j1) } : { i0: g.i0, j0: g.j0, i1: g.i1, j1: g.j1 };
+  const inHole = (i, j) => Hg && Hg.some(g => i >= g.i0 && i < g.i1 && j >= g.j0 && j < g.j1);
+  let patch = null;
+  if (Hg) ({ pos, patch } = hangPatches(Hg, pos, nx, N));
+  const pw = Pn ? Pn.i1 - Pn.i0 : 0, ph = Pn ? Pn.j1 - Pn.j0 : 0, nHole = (Hg || []).reduce((n, g) => n + (g.i1 - g.i0) * (g.j1 - g.j0), 0);
+  const nWall = (loop.length - 1) * 2, nBot = Pn ? 2 * (pw * ph - nHole) + 2 * (nx - 1 + ny - 1 + pw + ph) : loop.length - 3;
+  const tri = new Uint32Array((nTop + nWall + nBot) * 3 + (patch ? patch.T.length : 0));
   let t = 0;
   for (let j = 0; j < ny - 1; j++) for (let i = 0; i < nx - 1; i++) {
     const a = j * nx + i, b = a + 1, c = a + nx, d = c + 1;
@@ -604,11 +728,12 @@ function buildMesh(G) {
     tri[t++] = q; tri[t++] = p; tri[t++] = p + N; tri[t++] = q; tri[t++] = p + N; tri[t++] = q + N;
   }
   const bot0 = t;
-  if (!U) for (let k = 1; k < loop.length - 2; k++) { tri[t++] = loop[0] + N; tri[t++] = loop[k + 1] + N; tri[t++] = loop[k] + N; }
+  if (!Pn) for (let k = 1; k < loop.length - 2; k++) { tri[t++] = loop[0] + N; tri[t++] = loop[k + 1] + N; tri[t++] = loop[k] + N; }
   else {
     // engraved panel as a grid, joined to the rim by four trapezoids
-    for (let j = 0; j < U.h; j++) for (let i = 0; i < U.w; i++) {
-      const a = N + (U.j0 + j) * nx + U.i0 + i, b = a + 1, c = a + nx, d = c + 1;
+    for (let j = Pn.j0; j < Pn.j1; j++) for (let i = Pn.i0; i < Pn.i1; i++) {
+      if (inHole(i, j)) continue;
+      const a = N + j * nx + i, b = a + 1, c = a + nx, d = c + 1;
       tri[t++] = a; tri[t++] = b; tri[t++] = c; tri[t++] = b; tri[t++] = d; tri[t++] = c;
     }
     const zip = (A, B) => {
@@ -620,11 +745,10 @@ function buildMesh(G) {
     };
     const row = (j, i0, i1) => Array.from({ length: i1 - i0 + 1 }, (_, n) => N + j * nx + i0 + n);
     const col = (i, j0, j1) => Array.from({ length: j1 - j0 + 1 }, (_, n) => N + (j0 + n) * nx + i);
-    const I1 = U.i0 + U.w, J1 = U.j0 + U.h;
-    zip(row(0, 0, nx - 1), row(U.j0, U.i0, I1));
-    zip(row(ny - 1, 0, nx - 1), row(J1, U.i0, I1));
-    zip(col(0, 0, ny - 1), col(U.i0, U.j0, J1));
-    zip(col(nx - 1, 0, ny - 1), col(I1, U.j0, J1));
+    zip(row(0, 0, nx - 1), row(Pn.j0, Pn.i0, Pn.i1));
+    zip(row(ny - 1, 0, nx - 1), row(Pn.j1, Pn.i0, Pn.i1));
+    zip(col(0, 0, ny - 1), col(Pn.i0, Pn.j0, Pn.j1));
+    zip(col(nx - 1, 0, ny - 1), col(Pn.i1, Pn.j0, Pn.j1));
   }
   // flip everything if the volume came out negative (mirror from the north-up flip)
   let vol = 0;
@@ -634,10 +758,11 @@ function buildMesh(G) {
   }
   if (vol < 0) for (let f = 0; f < tri.length; f += 3) { const x = tri[f + 1]; tri[f + 1] = tri[f + 2]; tri[f + 2] = x; }
   // the underside always faces down (judged from the triangles' footprint, which stays well-shaped where letters dip)
-  for (let f = bot0; U && f < tri.length; f += 3) {
+  for (let f = bot0; Pn && f < t; f += 3) {
     const a = 3 * tri[f], b = 3 * tri[f + 1], c = 3 * tri[f + 2];
     if ((pos[b] - pos[a]) * (pos[c + 1] - pos[a + 1]) - (pos[b + 1] - pos[a + 1]) * (pos[c] - pos[a]) > 0) { const x = tri[f + 1]; tri[f + 1] = tri[f + 2]; tri[f + 2] = x; }
   }
+  if (patch) tri.set(patch.T, t);   // already facing outward
   return { pos, tri, nTop };
 }
 
@@ -969,6 +1094,7 @@ function ensureDialog() {
           <label class="opt"><input type="checkbox" name="relief"><span>Relief textures<small>Forest bumps, engraved runs, raised lifts, buildings and boundary</small></span></label>
           <label class="opt"><input type="checkbox" name="label"><span>Resort name<small>Raised 1 mm in a low, open spot, reading from the base up the mountain</small></span></label>
           <label class="opt"><input type="checkbox" name="specs"><span>Specs underneath<small>Place, scale, size and date engraved into the bottom</small></span></label>
+          <label class="opt"><input type="checkbox" name="hang"><span>Wall-mount slot<small>Keyhole for a screw, hangs level with north up; prints without supports</small></span></label>
         </div></div>
       </form>
       <div class="print-legend"></div>
@@ -987,7 +1113,7 @@ function readForm(form) {
   const pick = n => form.querySelector(`[name="${n}"]:checked`)?.value;   // (disabled radios still count)
   const format = pick('format');
   const colors = format === '3mf' && form.dataset.format === '3mf' ? pick('colors') || 'mono' : form.dataset.colors || 'mono';
-  return { format, colors, relief: form.relief.checked, label: form.label.checked, specs: form.specs.checked, margin: +pick('margin'), shape: pick('shape') || 'rect', width: +form.width.value, scale: +form.scale.value,
+  return { format, colors, relief: form.relief.checked, label: form.label.checked, specs: form.specs.checked, hang: form.hang.checked, margin: +pick('margin'), shape: pick('shape') || 'rect', width: +form.width.value, scale: +form.scale.value,
     size: pick('sizeMode') === 'scale' ? form.scale.value : 'width', exag: +pick('exag'), base: +pick('base'), area: pick('area') };
 }
 // STL carries no colour, so it always prints single-colour (the colour choice is kept for when 3MF is picked again)
@@ -997,7 +1123,7 @@ function writeForm(form, o) {
   form.dataset.colors = o.colors;   // the 3MF colour choice, kept while STL or OBJ force their own
   form.dataset.format = o.format;
   for (const k of ['format', 'colors', 'area', 'shape', 'margin', 'exag', 'base']) { const el = form.querySelector(`[name="${k}"][value="${o[k]}"]`); if (el) el.checked = true; }
-  form.relief.checked = o.relief; form.label.checked = o.label; form.specs.checked = o.specs !== false;
+  form.relief.checked = o.relief; form.label.checked = o.label; form.specs.checked = o.specs !== false; form.hang.checked = o.hang !== false;
   for (const el of form.querySelectorAll('.margin-row')) el.hidden = o.area !== 'ski';
   const byScale = o.size !== 'width';
   form.querySelector(`[name="sizeMode"][value="${byScale ? 'scale' : 'width'}"]`).checked = true;
@@ -1093,7 +1219,7 @@ export function openPrint({ S, viewer }) {
   const update = (refit = false) => {
     o = readForm(form); writeForm(form, o); saveOpts(o);
     o = resolveWidth(src, o);
-    const key = JSON.stringify([r.id, effective(o).colors, o.relief, o.label, o.specs, o.margin, o.shape, o.width, o.exag, o.base, o.area]);
+    const key = JSON.stringify([r.id, effective(o).colors, o.relief, o.label, o.specs, o.hang, o.margin, o.shape, o.width, o.exag, o.base, o.area]);
     if (key === lastKey && !refit) return;
     lastKey = key;
     busy.hidden = false;
@@ -1110,7 +1236,7 @@ export function openPrint({ S, viewer }) {
       const tris = cells * 2 + 4 * Math.sqrt(cells) * 2;
       const mb = o.format === 'stl' ? tris * 50 / 1e6 : eo.colors === 'full' ? tris * 16 / 1e6 + 12 : tris * (eo.colors === 'mono' ? 14 : 18) / 1e6;
       const big = Math.max(G.size[0], G.size[1]) > 256;
-      info.innerHTML = `<b>${Math.round(G.size[0])} × ${Math.round(G.size[1])} × ${Math.round(G.size[2])} mm</b><span>1:${(Math.round(G.scale / 100) * 100).toLocaleString('en-US')} · about ${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB</span>${big ? '<em>Larger than a 256 mm print bed</em>' : ''}`;
+      info.innerHTML = `<b>${Math.round(G.size[0])} × ${Math.round(G.size[1])} × ${Math.round(G.size[2])} mm</b><span>1:${(Math.round(G.scale / 100) * 100).toLocaleString('en-US')} · about ${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB</span>${big ? '<em>Larger than a 256 mm print bed</em>' : ''}${o.hang !== false && !G.hang ? '<em>No room for the wall slot</em>' : G.hang?.length === 2 ? '<em>Two wall slots: hang on two screws at the same height</em>' : ''}`;
       legend.innerHTML = G.pal ? `<span class="plab">Filaments</span><div>${G.pal.map((p, i) => `<span><i style="background:${p.hex}"></i><b>${i + 1}</b> ${esc(p.name)}</span>`).join('')}</div>` : '';
       note.textContent = eo.colors === 'full' ? 'Textured, for full-color printers: Stratasys PolyJet via GrabCAD Print, HP Multi Jet Fusion, Mimaki, and print services'
         : o.format === '3mf' && eo.colors !== 'mono' ? 'Colors are painted for Bambu Studio, OrcaSlicer and PrusaSlicer' : '';
@@ -1144,4 +1270,4 @@ export function openPrint({ S, viewer }) {
 }
 
 // exposed for tests
-export const _internals = { buildGrid, buildMesh, toSTL, to3MF, to3MFTextured, toOBJ, bakeTexture, loadOpts, factory, resolveWidth };
+export const _internals = { placeHang, HANG, buildGrid, buildMesh, toSTL, to3MF, to3MFTextured, toOBJ, bakeTexture, loadOpts, factory, resolveWidth };
