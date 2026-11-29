@@ -235,7 +235,7 @@ function buildGrid(src, o, cell) {
   let zmax = 0; for (let k = 0; k < N; k++) if (Z[k] > zmax) zmax = Z[k];
   const G = { nx, ny, cell, Z, slot, pal, size: [(nx - 1) * cell, (ny - 1) * cell, zmax], scale: 1000 / mmPerM, rot,
     region: { z, px0, py0, px1, py1, mmPerPx }, nameBox: text?.box || null, elev: [hmin, hmax], inside };
-  if (o.hang !== false) G.hang = placeHang(G);
+  if (o.hang !== false) G.hang = placeHang(G, o.hangAt);
   if (o.specs !== false) G.under = engraveSpecs(G, src, o);
   return G;
 }
@@ -245,8 +245,8 @@ function buildGrid(src, o, cell) {
 // so it needs no supports (a short flat bridge remains only where the print is too thin for the full peak).
 // It sits straight above the centre of mass so the print hangs level, as far north as it fits.
 const HANG = { R: 5.0, rO: 4.6, wS: 2.4, L: 12, zL: 2.0, z1: 5.2, skin: 1.2 };
-function placeHang(G) {   // -> one slot over the centre of mass, or two at the same height either side of it, or null
-  const { nx, ny, cell, Z, inside: In } = G, { R, L, z1, skin } = HANG;
+function placeHang(G, at) {   // -> one slot over the centre of mass, or two at the same height either side of it, or null
+  const { nx, ny, cell, Z, inside: In } = G, N = nx * ny, { R, L, z1, skin } = HANG;
   let sm = 0, sx = 0, sy = 0;
   for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (In && !In[k]) continue; sm += Z[k]; sx += Z[k] * i; sy += Z[k] * j; }
   const ci = sx / sm, cj = sy / sm, edge = Math.ceil(5 / cell), pad = Math.ceil(1.5 / cell);
@@ -254,8 +254,23 @@ function placeHang(G) {   // -> one slot over the centre of mass, or two at the 
   const sat = bad => { const t = new Float64Array((nx + 1) * (ny + 1));
     for (let j = 0; j < ny; j++) { let row = 0; for (let i = 0; i < nx; i++) { row += bad(j * nx + i) ? 1 : 0; t[(j + 1) * (nx + 1) + i + 1] = t[j * (nx + 1) + i + 1] + row; } }
     return (i0, j0, i1, j1) => t[(j1 + 1) * (nx + 1) + i1 + 1] - t[j0 * (nx + 1) + i1 + 1] - t[(j1 + 1) * (nx + 1) + i0] + t[j0 * (nx + 1) + i0]; };
-  const out = sat(k => In && !In[k]), thinS = sat(k => Z[k] < z1 + skin + 1.5);
-  const probe = (ic, j0) => {   // a slot whose entry hole is in column ic, footprint starting at row j0
+  const out = sat(k => In && !In[k]), thinS = sat(k => Z[k] < z1 + skin);
+  // it hangs steadiest close to the top edge: the footprint starts within a few mm of the outline's top
+  const top = new Int32Array(nx);   // per column, the first row of a stretch inside long enough for a slot (skips thin tabs)
+  for (let i = 0; i < nx; i++) {
+    let run = 0, j = 0; top[i] = ny;
+    if (!In) { top[i] = 0; continue; }
+    for (; j < ny; j++) { run = In[j * nx + i] ? run + 1 : 0; if (run > hj + 2 * edge) { top[i] = j - run + 1; break; } }
+  }
+  const topOf = ic => {   // the outline's top edge across the whole footprint (its lowest point there)
+    let t = 0; for (let i = Math.max(0, Math.floor(ic - R / cell) - pad - edge); i <= Math.min(nx - 1, Math.ceil(ic + R / cell) + pad + edge); i++) t = Math.max(t, top[i]);
+    return t; };
+  const band = Math.round(15 / cell);   // how far below that edge it may go to find thick enough ground
+  // and never lower than the top 30% of the print, whatever the outline does
+  let gTop = ny, gBot = 0; for (let k = 0; k < N; k++) if (!In || In[k]) { const j = (k / nx) | 0; gTop = Math.min(gTop, j); gBot = Math.max(gBot, j); }
+  const lowest = gTop + 0.3 * (gBot - gTop);
+  const probe = (ic, j0, free) => {   // a slot whose entry hole is in column ic, footprint starting at row j0
+    if (j0 > lowest || (!free && j0 > topOf(ic) + edge + band)) return null;
     const i0 = Math.floor(ic - R / cell) - pad, i1 = Math.ceil(ic + R / cell) + pad, j1 = j0 + hj;
     if (i0 - edge < 0 || i1 + edge >= nx || j1 + edge >= ny) return null;
     if (out(i0 - edge, j0 - edge, i1 + edge, j1 + edge) || thinS(i0, j0, i1, j1)) return null;
@@ -263,23 +278,32 @@ function placeHang(G) {   // -> one slot over the centre of mass, or two at the 
     // the entry hole's centre: the south end of the slot; the screw ends up at the north end
     return { x: ic * cell, y: (ny - 1 - j1) * cell + pad * cell + R, i0, i1, j0, j1, cap: Math.min(R - 0.15, thin - z1 - skin) };
   };
-  // the screw sits at least 10 mm north of the centre of mass; as far north as fits, but a spot a little further
-  // south wins if it is thick enough for the full 45° peak
-  const rows = []; for (let j0 = edge; j0 + (pad * cell + 2 * R) / cell < cj - 10 / cell; j0++) rows.push(j0);
+  if (at !== undefined) return at && at.map(h => {   // reuse spots found on the preview's grid, so the file matches it
+    const ic = h.x / cell, j1 = Math.round(ny - 1 - (h.y - pad * cell - R) / cell);
+    const i0 = Math.floor(ic - R / cell) - pad, i1 = Math.ceil(ic + R / cell) + pad, j0 = j1 - hj;
+    let thin = Infinity; for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) thin = Math.min(thin, Z[j * nx + i]);
+    return { x: h.x, y: (ny - 1 - j1) * cell + pad * cell + R, i0, i1, j0, j1, cap: Math.max(0, Math.min(R - 0.15, thin - z1 - skin)) };
+  });
+  // one slot straight above the centre of mass, as close to the top as fits; a millimetre or three further down
+  // wins if the print is thick enough there for most of the 45° roof (the rest is a short bridge)
+  const t0 = topOf(ci) + edge;
   let first = null;
-  for (const j0 of rows) {
+  for (let j0 = t0; j0 <= t0 + band && (!first || j0 <= first[0].j0 + 3 / cell); j0++) {
     const s = probe(ci, j0); if (!s) continue;
-    if (s.cap >= R - 0.15) return [s];
+    if (s.cap >= 2) return [s];
     first = first || [s];
-    if (j0 + hj > cj - 15 / cell) break;
   }
   if (first) return first;
   // no room straight above it (say the outline dips there): two slots, hung on two screws at the same height,
   // which hold it level wherever the centre of mass is between them
   for (let j0 = edge; j0 + hj + edge < ny; j0++) {
     let a = null, b = null;
-    for (let d = Math.round(12 / cell); (!a || !b) && (ci - d >= 0 || ci + d < nx); d++) { a = a || probe(ci - d, j0); b = b || probe(ci + d, j0); }
-    if (a && b) return [a, b];
+    // each near the top on its own side; where the outline's top differs, the higher one sits a little deeper
+    for (let d = Math.round(12 / cell); (!a || !b) && (ci - d >= 0 || ci + d < nx); d++) {
+      a = a || probe(ci - d, j0, true);
+      b = b || probe(ci + d, j0, true);
+    }
+    if (a && b && j0 <= Math.max(topOf(a.x / cell), topOf(b.x / cell)) + edge + band) return [a, b];
   }
   return null;
 }
@@ -1236,7 +1260,7 @@ export function openPrint({ S, viewer }) {
       const tris = cells * 2 + 4 * Math.sqrt(cells) * 2;
       const mb = o.format === 'stl' ? tris * 50 / 1e6 : eo.colors === 'full' ? tris * 16 / 1e6 + 12 : tris * (eo.colors === 'mono' ? 14 : 18) / 1e6;
       const big = Math.max(G.size[0], G.size[1]) > 256;
-      info.innerHTML = `<b>${Math.round(G.size[0])} × ${Math.round(G.size[1])} × ${Math.round(G.size[2])} mm</b><span>1:${(Math.round(G.scale / 100) * 100).toLocaleString('en-US')} · about ${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB</span>${big ? '<em>Larger than a 256 mm print bed</em>' : ''}${o.hang !== false && !G.hang ? '<em>No room for the wall slot</em>' : G.hang?.length === 2 ? '<em>Two wall slots: hang on two screws at the same height</em>' : ''}`;
+      info.innerHTML = `<b>${Math.round(G.size[0])} × ${Math.round(G.size[1])} × ${Math.round(G.size[2])} mm</b><span>1:${(Math.round(G.scale / 100) * 100).toLocaleString('en-US')} · about ${mb < 10 ? mb.toFixed(1) : Math.round(mb)} MB</span>${big ? '<em>Larger than a 256 mm print bed</em>' : ''}${o.hang !== false && !G.hang ? '<em>No room for the wall slot near the top edge; a thicker base helps</em>' : G.hang?.length === 2 ? '<em>Two wall slots: hang on two screws at the same height</em>' : ''}`;
       legend.innerHTML = G.pal ? `<span class="plab">Filaments</span><div>${G.pal.map((p, i) => `<span><i style="background:${p.hex}"></i><b>${i + 1}</b> ${esc(p.name)}</span>`).join('')}</div>` : '';
       note.textContent = eo.colors === 'full' ? 'Textured, for full-color printers: Stratasys PolyJet via GrabCAD Print, HP Multi Jet Fusion, Mimaki, and print services'
         : o.format === '3mf' && eo.colors !== 'mono' ? 'Colors are painted for Bambu Studio, OrcaSlicer and PrusaSlicer' : '';
@@ -1251,8 +1275,9 @@ export function openPrint({ S, viewer }) {
     try {
       o = resolveWidth(src, effective(readForm(form)));
       // the name's spot is searched for on the preview's grid, so the file matches what the preview showed
-      const nb = o.label ? buildGrid(src, { ...o, colors: 'mono', specs: false }, Math.max(0.25, o.width / PREVIEW_CELLS)).nameBox : null;
-      const G = buildGrid(src, { ...o, nameAt: nb }, Math.max(0.25, o.width / MAX_CELLS));
+      const pg = buildGrid(src, { ...o, colors: 'mono', specs: false }, Math.max(0.25, o.width / PREVIEW_CELLS));
+      const nb = o.label ? pg.nameBox : null, hangAt = o.hang !== false ? (pg.hang || null) && pg.hang.map(h => ({ x: h.x, y: h.y })) : undefined;
+      const G = buildGrid(src, { ...o, nameAt: nb, hangAt }, Math.max(0.25, o.width / MAX_CELLS));
       const M = buildMesh(G);
       const name = `${r.name} · Slope Spy`;
       const file = `slopespy-${r.id}-${o.size === 'width' ? `${o.width}mm` : `1to${o.size / 1000}k`}${o.colors === 'mono' ? '' : o.colors === 'full' ? '-fullcolor' : `-${o.colors}color`}`;
