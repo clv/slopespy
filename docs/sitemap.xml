@@ -29,15 +29,15 @@
 <url><loc>https://slopespy.com/serfaus-fiss-ladis</loc></url>
 <url><loc>https://slopespy.com/les-arcs</loc></url>
 <url><loc>https://slopespy.com/beaver-creek-resort-arrowhead-mountain</loc></url>
-<url><loc>https://slopespy.com/arosa-lenzerheide</loc></url>
 <url><loc>https://slopespy.com/silvretta-arena-ischgl-samnaun</loc></url>
+<url><loc>https://slopespy.com/arosa-lenzerheide</loc></url>
 <url><loc>https://slopespy.com/alpe-d-huez-grand-domaine</loc></url>
 <url><loc>https://slopespy.com/serre-chevalier</loc></url>
 <url><loc>https://slopespy.com/sun-peaks</loc></url>
+<url><loc>https://slopespy.com/courchevel</loc></url>
 <url><loc>https://slopespy.com/estacio-d-esqui-baqueira-beret</loc></url>
 <url><loc>https://slopespy.com/les-sybelles</loc></url>
 <url><loc>https://slopespy.com/laax</loc></url>
-<url><loc>https://slopespy.com/courchevel</loc></url>
 <url><loc>https://slopespy.com/meribel</loc></url>
 <url><loc>https://slopespy.com/val-thorens-orelle</loc></url>
 <url><loc>https://slopespy.com/megeve</loc></url>
@@ -47,6 +47,7 @@
 <url><loc>https://slopespy.com/powder-mountain</loc></url>
 <url><loc>https://slopespy.com/alta-badia</loc></url>
 <url><loc>https://slopespy.com/le-grand-domaine</loc></url>
+<url><loc>https://slopespy.com/4-berge-skischaukel-schladming</loc></url>
 <url><loc>https://slopespy.com/zillertal-arena</loc></url>
 <url><loc>https://slopespy.com/les-menuires</loc></url>
 <url><loc>https://slopespy.com/aspen-snowmass</loc></url>
@@ -80,13 +81,13 @@
 <url><loc>https://slopespy.com/val-d-allos-la-foux</loc></url>
 <url><loc>https://slopespy.com/big-white</loc></url>
 <url><loc>https://slopespy.com/les-gets-morzine</loc></url>
+<url><loc>https://slopespy.com/salen</loc></url>
 <url><loc>https://slopespy.com/mt-bachelor</loc></url>
 <url><loc>https://slopespy.com/stubai</loc></url>
 <url><loc>https://slopespy.com/skigebiet-damuls-mellau-faschina</loc></url>
 <url><loc>https://slopespy.com/obersaxen</loc></url>
 <url><loc>https://slopespy.com/rosa-khutor</loc></url>
 <url><loc>https://slopespy.com/aletsch-arena</loc></url>
-<url><loc>https://slopespy.com/salen</loc></url>
 <url><loc>https://slopespy.com/pra-loup-1600</loc></url>
 <url><loc>https://slopespy.com/val-cenis</loc></url>
 <url><loc>https://slopespy.com/grindelwald-wengen-kleine-scheidegg-mannlichen</loc></url>
@@ -221,8 +222,8 @@
 <url><loc>https://slopespy.com/stubaier-gletscher</loc></url>
 <url><loc>https://slopespy.com/smugglers-notch</loc></url>
 <url><loc>https://slopespy.com/kayseri-erciyes</loc></url>
-<url><loc>https://slopespy.com/warth-schrocken</loc></url>
 <url><loc>https://slopespy.com/la-molina</loc></url>
+<url><loc>https://slopespy.com/warth-schrocken</loc></url>
 <url><loc>https://slopespy.com/saas-fee</loc></url>
 <url><loc>https://slopespy.com/bydalsfjallen</loc></url>
 <url><loc>https://slopespy.com/brandnertal-brand-burserberg</loc></url>
@@ -297,12 +298,12 @@
 <url><loc>https://slopespy.com/hafjell</loc></url>
 <url><loc>https://slopespy.com/sugar-bowl</loc></url>
 <url><loc>https://slopespy.com/palisades-tahoe-alpine-meadows</loc></url>
+<url><loc>https://slopespy.com/axamer-lizum-muttereralm</loc></url>
 <url><loc>https://slopespy.com/aprica</loc></url>
 <url><loc>https://slopespy.com/anzere</loc></url>
 <url><loc>https://slopespy.com/mont-sutton</loc></url>
 <url><loc>https://slopespy.com/silver-mountain</loc></url>
 <url><loc>https://slopespy.com/areches-beaufort</loc></url>
-<url><loc>https://slopespy.com/axamer-lizum-muttereralm</loc></url>
 <url><loc>https://slopespy.com/brian-head</loc></url>
 <url><loc>https://slopespy.com/sorenberg</loc></url>
 <url><loc>https://slopespy.com/zauchensee-flachauwinkl</loc></url>
@@ -312,7 +313,6 @@
 <url><loc>https://slopespy.com/jakobshorn</loc></url>
 <url><loc>https://slopespy.com/skigebiet-steinplatte-winklmoosalm</loc></url>
 <url><loc>https://slopespy.com/hemavan</loc></url>
-<url><loc>https://slopespy.com/lookout-pass</loc></url>
 <url><loc>https://slopespy.com/gerlitzen-alpe</loc></url>
 <url><loc>https://slopespy.com/marmot-basin</loc></url>
 <url><loc>https://slopespy.com/monarch-mountain</loc></url>
@@ -323,6 +323,7 @@
 <url><loc>https://slopespy.com/cardrona-alpine</loc></url>
 <url><loc>https://slopespy.com/l-alpe-du-grand-serre</loc></url>
 <url><loc>https://slopespy.com/solitude-mountain</loc></url>
+<url><loc>https://slopespy.com/lookout-pass</loc></url>
 <url><loc>https://slopespy.com/songhua-lake</loc></url>
 <url><loc>https://slopespy.com/see</loc></url>
 <url><loc>https://slopespy.com/valfrejus</loc></url>
@@ -355,9 +356,9 @@
 <url><loc>https://slopespy.com/st-johann-in-tirol</loc></url>
 <url><loc>https://slopespy.com/paganella</loc></url>
 <url><loc>https://slopespy.com/tsugaike-kogen</loc></url>
+<url><loc>https://slopespy.com/bansko</loc></url>
 <url><loc>https://slopespy.com/moose-mountain-ski-resort</loc></url>
 <url><loc>https://slopespy.com/sansicario</loc></url>
-<url><loc>https://slopespy.com/bansko</loc></url>
 <url><loc>https://slopespy.com/lagazuoi-5-torri</loc></url>
 <url><loc>https://slopespy.com/troll</loc></url>
 <url><loc>https://slopespy.com/dodge-ridge</loc></url>
@@ -377,11 +378,12 @@
 <url><loc>https://slopespy.com/cerro-castor</loc></url>
 <url><loc>https://slopespy.com/piau-engaly</loc></url>
 <url><loc>https://slopespy.com/sundance</loc></url>
-<url><loc>https://slopespy.com/les-rousses</loc></url>
 <url><loc>https://slopespy.com/branas</loc></url>
+<url><loc>https://slopespy.com/les-rousses</loc></url>
 <url><loc>https://slopespy.com/pitztaler-gletscher</loc></url>
 <url><loc>https://slopespy.com/hovden-alpinsenter</loc></url>
 <url><loc>https://slopespy.com/bormio-ski</loc></url>
+<url><loc>https://slopespy.com/shahdag-mountain-resort-sahdag-xizk-kompleksi</loc></url>
 <url><loc>https://slopespy.com/snowshoe-mountain</loc></url>
 <url><loc>https://slopespy.com/ski-apache</loc></url>
 <url><loc>https://slopespy.com/wanlong-paradise</loc></url>
@@ -398,8 +400,8 @@
 <url><loc>https://slopespy.com/appi-kogen</loc></url>
 <url><loc>https://slopespy.com/beaver-mountain</loc></url>
 <url><loc>https://slopespy.com/pico-mountain</loc></url>
-<url><loc>https://slopespy.com/san-martino-di-castrozza</loc></url>
 <url><loc>https://slopespy.com/kaunertaler-gletscher</loc></url>
+<url><loc>https://slopespy.com/san-martino-di-castrozza</loc></url>
 <url><loc>https://slopespy.com/wildhaus</loc></url>
 <url><loc>https://slopespy.com/balme-vallorcine</loc></url>
 <url><loc>https://slopespy.com/bolton-valley</loc></url>
@@ -407,8 +409,8 @@
 <url><loc>https://slopespy.com/treble-cone</loc></url>
 <url><loc>https://slopespy.com/resort-ru-efcb8c</loc></url>
 <url><loc>https://slopespy.com/bergbahnen-disentis</loc></url>
-<url><loc>https://slopespy.com/skigebiet-heuberg-arena-walmendingerhorn</loc></url>
 <url><loc>https://slopespy.com/hakuba-happo-one</loc></url>
+<url><loc>https://slopespy.com/skigebiet-heuberg-arena-walmendingerhorn</loc></url>
 <url><loc>https://slopespy.com/stevens-pass</loc></url>
 <url><loc>https://slopespy.com/blue-mountain</loc></url>
 <url><loc>https://slopespy.com/chapelco</loc></url>
@@ -421,7 +423,6 @@
 <url><loc>https://slopespy.com/kappl</loc></url>
 <url><loc>https://slopespy.com/koktokay</loc></url>
 <url><loc>https://slopespy.com/queyras-molines-saint-veran</loc></url>
-<url><loc>https://slopespy.com/shahdag-mountain-resort-sahdag-xizk-kompleksi</loc></url>
 <url><loc>https://slopespy.com/eldora</loc></url>
 <url><loc>https://slopespy.com/gourette</loc></url>
 <url><loc>https://slopespy.com/ski-santa-fe</loc></url>
@@ -449,7 +450,9 @@
 <url><loc>https://slopespy.com/shuttleberg-flachauwinkl-kleinarl</loc></url>
 <url><loc>https://slopespy.com/elm</loc></url>
 <url><loc>https://slopespy.com/sommet-saint-sauveur</loc></url>
+<url><loc>https://slopespy.com/gargellen</loc></url>
 <url><loc>https://slopespy.com/madrisa</loc></url>
+<url><loc>https://slopespy.com/hundfjallet</loc></url>
 <url><loc>https://slopespy.com/schoneben-belpiano</loc></url>
 <url><loc>https://slopespy.com/mt-baldy-family</loc></url>
 <url><loc>https://slopespy.com/lofsdalen</loc></url>
@@ -468,7 +471,6 @@
 <url><loc>https://slopespy.com/rinerhorn</loc></url>
 <url><loc>https://slopespy.com/brunni-holzegg-rotenflue</loc></url>
 <url><loc>https://slopespy.com/sainte-foy-tarentaise</loc></url>
-<url><loc>https://slopespy.com/gargellen</loc></url>
 <url><loc>https://slopespy.com/estacio-d-esqui-port-del-comte</loc></url>
 <url><loc>https://slopespy.com/la-chapelle-d-abondance</loc></url>
 <url><loc>https://slopespy.com/hunter-mountain</loc></url>
@@ -550,7 +552,7 @@
 <url><loc>https://slopespy.com/wurzeralm</loc></url>
 <url><loc>https://slopespy.com/station-touristique-du-massif-du-sud</loc></url>
 <url><loc>https://slopespy.com/the-hermitage-club-at-haystack-mountain</loc></url>
-<url><loc>https://slopespy.com/hundfjallet</loc></url>
+<url><loc>https://slopespy.com/bjornrike</loc></url>
 <url><loc>https://slopespy.com/voss-resort-fjellheisar</loc></url>
 <url><loc>https://slopespy.com/gerardmer</loc></url>
 <url><loc>https://slopespy.com/joetsu-international</loc></url>
@@ -579,7 +581,6 @@
 <url><loc>https://slopespy.com/tsaghkadzor</loc></url>
 <url><loc>https://slopespy.com/feldberg</loc></url>
 <url><loc>https://slopespy.com/hindelang-oberjoch</loc></url>
-<url><loc>https://slopespy.com/bjornrike</loc></url>
 <url><loc>https://slopespy.com/hochkeil</loc></url>
 <url><loc>https://slopespy.com/willamette-pass</loc></url>
 <url><loc>https://slopespy.com/domaine-autrans-meaudre</loc></url>
@@ -701,12 +702,12 @@
 <url><loc>https://slopespy.com/gemsstockandermatt</loc></url>
 <url><loc>https://slopespy.com/hgevarde</loc></url>
 <url><loc>https://slopespy.com/aflenzer-burgeralm</loc></url>
-<url><loc>https://slopespy.com/skiliftkarussell-winterberg</loc></url>
 <url><loc>https://slopespy.com/tschappina-heinzenberg</loc></url>
 <url><loc>https://slopespy.com/blue-mountain-resort</loc></url>
 <url><loc>https://slopespy.com/piani-di-bobbio-valtorta-skiarea</loc></url>
 <url><loc>https://slopespy.com/ovindoli</loc></url>
 <url><loc>https://slopespy.com/ragged-mountain</loc></url>
+<url><loc>https://slopespy.com/skiliftkarussell-winterberg</loc></url>
 <url><loc>https://slopespy.com/cerro-bayo</loc></url>
 <url><loc>https://slopespy.com/ontake</loc></url>
 <url><loc>https://slopespy.com/pin-rouge</loc></url>
@@ -914,10 +915,10 @@
 <url><loc>https://slopespy.com/geto-kogen</loc></url>
 <url><loc>https://slopespy.com/snow-valley-mountain</loc></url>
 <url><loc>https://slopespy.com/black-mountain-of-maine</loc></url>
-<url><loc>https://slopespy.com/vassfjellet-skisenter</loc></url>
 <url><loc>https://slopespy.com/forni-di-sopra</loc></url>
 <url><loc>https://slopespy.com/skigebiet-fontanella-faschina</loc></url>
 <url><loc>https://slopespy.com/miyagi-zao-eboshi</loc></url>
+<url><loc>https://slopespy.com/vassfjellet-skisenter</loc></url>
 <url><loc>https://slopespy.com/husa</loc></url>
 <url><loc>https://slopespy.com/reallon</loc></url>
 <url><loc>https://slopespy.com/labrador-mountain</loc></url>
@@ -1013,6 +1014,7 @@
 <url><loc>https://slopespy.com/shiga-kogen-okushiga-kogen</loc></url>
 <url><loc>https://slopespy.com/la-pinilla</loc></url>
 <url><loc>https://slopespy.com/canaan-valley</loc></url>
+<url><loc>https://slopespy.com/skigebiet-sollereck</loc></url>
 <url><loc>https://slopespy.com/lac-blanc</loc></url>
 <url><loc>https://slopespy.com/vratna</loc></url>
 <url><loc>https://slopespy.com/craigieburn-valley</loc></url>
@@ -1034,7 +1036,6 @@
 <url><loc>https://slopespy.com/wintersportgebiet-wurmberg</loc></url>
 <url><loc>https://slopespy.com/mont-serein</loc></url>
 <url><loc>https://slopespy.com/gurtis</loc></url>
-<url><loc>https://slopespy.com/skigebiet-sollereck</loc></url>
 <url><loc>https://slopespy.com/akakura-kanko</loc></url>
 <url><loc>https://slopespy.com/sainte-croix-les-rasses</loc></url>
 <url><loc>https://slopespy.com/domobianca</loc></url>
@@ -1089,21 +1090,20 @@
 <url><loc>https://slopespy.com/la-robella</loc></url>
 <url><loc>https://slopespy.com/dreilandereck-arnoldstein</loc></url>
 <url><loc>https://slopespy.com/big-rock-mountain</loc></url>
+<url><loc>https://slopespy.com/ski-lysa</loc></url>
 <url><loc>https://slopespy.com/kalavrita</loc></url>
 <url><loc>https://slopespy.com/centro-ski-pucon</loc></url>
 <url><loc>https://slopespy.com/rldal-skisenter</loc></url>
 <url><loc>https://slopespy.com/fanpark-bobrovy-log</loc></url>
 <url><loc>https://slopespy.com/skigebiet-oberwiesenthal</loc></url>
-<url><loc>https://slopespy.com/hogfjallet</loc></url>
+<url><loc>https://slopespy.com/tangram-madarao-ski-circus</loc></url>
 <url><loc>https://slopespy.com/tateyama-sanroku</loc></url>
 <url><loc>https://slopespy.com/skigebiet-petzen</loc></url>
 <url><loc>https://slopespy.com/shirakaba-kogen-kokusai-ski</loc></url>
 <url><loc>https://slopespy.com/white-world-oze-iwakura</loc></url>
-<url><loc>https://slopespy.com/tangram-madarao-ski-circus</loc></url>
 <url><loc>https://slopespy.com/dalirnir-tveir</loc></url>
 <url><loc>https://slopespy.com/campo-staffi</loc></url>
 <url><loc>https://slopespy.com/cos-szczyrk</loc></url>
-<url><loc>https://slopespy.com/ski-lysa</loc></url>
 <url><loc>https://slopespy.com/black-river-basin</loc></url>
 <url><loc>https://slopespy.com/mont-farlagne</loc></url>
 <url><loc>https://slopespy.com/candy-mountain</loc></url>
@@ -1114,7 +1114,6 @@
 <url><loc>https://slopespy.com/loup-loup-ski-bowl</loc></url>
 <url><loc>https://slopespy.com/lagorai</loc></url>
 <url><loc>https://slopespy.com/skiarena-jizerky</loc></url>
-<url><loc>https://slopespy.com/gautefall-skisenter</loc></url>
 <url><loc>https://slopespy.com/parc-du-mont-comi</loc></url>
 <url><loc>https://slopespy.com/devil-s-head</loc></url>
 <url><loc>https://slopespy.com/fendels</loc></url>
@@ -1168,9 +1167,9 @@
 <url><loc>https://slopespy.com/wiriehorn</loc></url>
 <url><loc>https://slopespy.com/geihoku-kokusai</loc></url>
 <url><loc>https://slopespy.com/monte-catria</loc></url>
+<url><loc>https://slopespy.com/skigebiet-grasgehren</loc></url>
 <url><loc>https://slopespy.com/oak-mountain</loc></url>
 <url><loc>https://slopespy.com/shawnee-mountain</loc></url>
-<url><loc>https://slopespy.com/sommet-edelweiss</loc></url>
 <url><loc>https://slopespy.com/hornerbahn-bolsterlang</loc></url>
 <url><loc>https://slopespy.com/annaberg</loc></url>
 <url><loc>https://slopespy.com/passo-rolle</loc></url>
@@ -1209,6 +1208,7 @@
 <url><loc>https://slopespy.com/rsta-skisenter</loc></url>
 <url><loc>https://slopespy.com/dwie-doliny-muszyna-wierchomla</loc></url>
 <url><loc>https://slopespy.com/malino-brdo</loc></url>
+<url><loc>https://slopespy.com/hogfjallet</loc></url>
 <url><loc>https://slopespy.com/grand-sunpia-inawashiro</loc></url>
 <url><loc>https://slopespy.com/heutal</loc></url>
 <url><loc>https://slopespy.com/sunny-valley-solnechnaya-dolina</loc></url>
@@ -1228,6 +1228,7 @@
 <url><loc>https://slopespy.com/les-paccots</loc></url>
 <url><loc>https://slopespy.com/skigebiet-hochhaderich</loc></url>
 <url><loc>https://slopespy.com/mont-castor</loc></url>
+<url><loc>https://slopespy.com/sommet-edelweiss</loc></url>
 <url><loc>https://slopespy.com/iwate-kogen-snow-park</loc></url>
 <url><loc>https://slopespy.com/monichkirchen-mariensee</loc></url>
 <url><loc>https://slopespy.com/cerkno</loc></url>
@@ -1235,7 +1236,6 @@
 <url><loc>https://slopespy.com/spirit-mountain</loc></url>
 <url><loc>https://slopespy.com/ski-saariselka</loc></url>
 <url><loc>https://slopespy.com/estacion-invernal-fuentes-de-invierno</loc></url>
-<url><loc>https://slopespy.com/skigebiet-grasgehren</loc></url>
 <url><loc>https://slopespy.com/rothwald</loc></url>
 <url><loc>https://slopespy.com/mount-bohemia</loc></url>
 <url><loc>https://slopespy.com/liberty-mountain</loc></url>
@@ -1440,10 +1440,13 @@
 <url><loc>https://slopespy.com/tannheim-neunerkopfle</loc></url>
 <url><loc>https://slopespy.com/georgian-peaks-club</loc></url>
 <url><loc>https://slopespy.com/zadni-telnice</loc></url>
+<url><loc>https://slopespy.com/gautefall-skisenter</loc></url>
 <url><loc>https://slopespy.com/tengendai-kogen</loc></url>
 <url><loc>https://slopespy.com/biel-kinzig</loc></url>
 <url><loc>https://slopespy.com/oi-qaragai</loc></url>
+<url><loc>https://slopespy.com/skiliftkarussell-postwiese</loc></url>
 <url><loc>https://slopespy.com/caledon-ski-club</loc></url>
+<url><loc>https://slopespy.com/iso-syote</loc></url>
 <url><loc>https://slopespy.com/salla</loc></url>
 <url><loc>https://slopespy.com/niederalpl</loc></url>
 <url><loc>https://slopespy.com/mccauley-mountain</loc></url>
@@ -1475,7 +1478,6 @@
 <url><loc>https://slopespy.com/stari-vrh</loc></url>
 <url><loc>https://slopespy.com/engelberg-ristis-brunni</loc></url>
 <url><loc>https://slopespy.com/san-vito-di-cadore</loc></url>
-<url><loc>https://slopespy.com/skiliftkarussell-postwiese</loc></url>
 <url><loc>https://slopespy.com/mont-lac-vert</loc></url>
 <url><loc>https://slopespy.com/ski-centar-vlasic</loc></url>
 <url><loc>https://slopespy.com/sarves-alta</loc></url>
@@ -1527,7 +1529,6 @@
 <url><loc>https://slopespy.com/adelboden-tschentenalp</loc></url>
 <url><loc>https://slopespy.com/brunnalm-hohe-veitsch</loc></url>
 <url><loc>https://slopespy.com/ski-cape-smokey</loc></url>
-<url><loc>https://slopespy.com/orava-snow</loc></url>
 <url><loc>https://slopespy.com/resort-cn-8ee1c9</loc></url>
 <url><loc>https://slopespy.com/bachledova-dolina</loc></url>
 <url><loc>https://slopespy.com/centre-vorlage</loc></url>
@@ -1556,6 +1557,7 @@
 <url><loc>https://slopespy.com/ski-centar-ravna-planina</loc></url>
 <url><loc>https://slopespy.com/kinosoo-ridge</loc></url>
 <url><loc>https://slopespy.com/bald-mountain</loc></url>
+<url><loc>https://slopespy.com/orava-snow</loc></url>
 <url><loc>https://slopespy.com/mia</loc></url>
 <url><loc>https://slopespy.com/gambarie</loc></url>
 <url><loc>https://slopespy.com/asahidake</loc></url>
@@ -1568,6 +1570,7 @@
 <url><loc>https://slopespy.com/yuzawa-nakazato</loc></url>
 <url><loc>https://slopespy.com/hida-funayama-snow-resort-arkopia</loc></url>
 <url><loc>https://slopespy.com/sonntag-stein</loc></url>
+<url><loc>https://slopespy.com/skiliftkarussell-altastenberg</loc></url>
 <url><loc>https://slopespy.com/skalafell</loc></url>
 <url><loc>https://slopespy.com/harrachov</loc></url>
 <url><loc>https://slopespy.com/shiga-kogen-ichinose-family</loc></url>
@@ -1593,7 +1596,6 @@
 <url><loc>https://slopespy.com/grand-ballon</loc></url>
 <url><loc>https://slopespy.com/resort-cn-dc6852</loc></url>
 <url><loc>https://slopespy.com/qanat-bakich</loc></url>
-<url><loc>https://slopespy.com/skiliftkarussell-altastenberg</loc></url>
 <url><loc>https://slopespy.com/station-de-ski-de-brameloup</loc></url>
 <url><loc>https://slopespy.com/sellata-arioso</loc></url>
 <url><loc>https://slopespy.com/aizukogen-nango</loc></url>
@@ -1672,6 +1674,7 @@
 <url><loc>https://slopespy.com/skorusina</loc></url>
 <url><loc>https://slopespy.com/eriz</loc></url>
 <url><loc>https://slopespy.com/birch-hill-ski-and-snowboard</loc></url>
+<url><loc>https://slopespy.com/brokke-alpinsenter</loc></url>
 <url><loc>https://slopespy.com/troodos</loc></url>
 <url><loc>https://slopespy.com/springenboden</loc></url>
 <url><loc>https://slopespy.com/resort-ru-702a26</loc></url>
@@ -1781,6 +1784,7 @@
 <url><loc>https://slopespy.com/bergbahn-weissensee</loc></url>
 <url><loc>https://slopespy.com/hidden-valley-highlands</loc></url>
 <url><loc>https://slopespy.com/arsgora</loc></url>
+<url><loc>https://slopespy.com/laajavuori</loc></url>
 <url><loc>https://slopespy.com/jochelspitze</loc></url>
 <url><loc>https://slopespy.com/centre-de-plein-air-de-la-haute-gaspesie</loc></url>
 <url><loc>https://slopespy.com/morlialp</loc></url>
@@ -1807,6 +1811,7 @@
 <url><loc>https://slopespy.com/kirpichiki</loc></url>
 <url><loc>https://slopespy.com/alpe-devero</loc></url>
 <url><loc>https://slopespy.com/kashka-suu</loc></url>
+<url><loc>https://slopespy.com/ski-centrum-kozinec</loc></url>
 <url><loc>https://slopespy.com/bousquet-mountain</loc></url>
 <url><loc>https://slopespy.com/bumbach</loc></url>
 <url><loc>https://slopespy.com/mt-brighton</loc></url>
@@ -1820,6 +1825,7 @@
 <url><loc>https://slopespy.com/czantoria</loc></url>
 <url><loc>https://slopespy.com/utah-olympic-park</loc></url>
 <url><loc>https://slopespy.com/mount-pleasant-of-edinboro</loc></url>
+<url><loc>https://slopespy.com/familienskigebiet-sahnehang</loc></url>
 <url><loc>https://slopespy.com/shiga-kogen-nishidateyama</loc></url>
 <url><loc>https://slopespy.com/resort-cn-bfb53f</loc></url>
 <url><loc>https://slopespy.com/wapiti-valley</loc></url>
@@ -2101,7 +2107,6 @@
 <url><loc>https://slopespy.com/nad-nadrazim-belveder</loc></url>
 <url><loc>https://slopespy.com/resort-cn-aba17b</loc></url>
 <url><loc>https://slopespy.com/yonezawa-snow-world</loc></url>
-<url><loc>https://slopespy.com/ski-centrum-kozinec</loc></url>
 <url><loc>https://slopespy.com/igrista-olimpijski-centar</loc></url>
 <url><loc>https://slopespy.com/schauinsland-hofsgrund</loc></url>
 <url><loc>https://slopespy.com/snow-trails</loc></url>
@@ -2240,6 +2245,7 @@
 <url><loc>https://slopespy.com/sveitsin-hiihtokeskus</loc></url>
 <url><loc>https://slopespy.com/sipark-matraszentistvan</loc></url>
 <url><loc>https://slopespy.com/asahi-shizenkan-snow-park-asahi</loc></url>
+<url><loc>https://slopespy.com/schwarzenlifte-eschach</loc></url>
 <url><loc>https://slopespy.com/col-de-plainpalais</loc></url>
 <url><loc>https://slopespy.com/hauereck-st-kathrein-am-hauenstein</loc></url>
 <url><loc>https://slopespy.com/jugow-park</loc></url>
@@ -2334,7 +2340,6 @@
 <url><loc>https://slopespy.com/family-snow-park-bandai-x2-2</loc></url>
 <url><loc>https://slopespy.com/resort-ru-ae37d7</loc></url>
 <url><loc>https://slopespy.com/ulricehamn-skicenter</loc></url>
-<url><loc>https://slopespy.com/schwarzenlifte-eschach</loc></url>
 <url><loc>https://slopespy.com/ibukinosato</loc></url>
 <url><loc>https://slopespy.com/northeast-slopes</loc></url>
 <url><loc>https://slopespy.com/heiden</loc></url>
@@ -2368,7 +2373,6 @@
 <url><loc>https://slopespy.com/ozolkalns</loc></url>
 <url><loc>https://slopespy.com/gohrersberg-kreuzthal</loc></url>
 <url><loc>https://slopespy.com/rusin-ski</loc></url>
-<url><loc>https://slopespy.com/familienskigebiet-sahnehang</loc></url>
 <url><loc>https://slopespy.com/racibor</loc></url>
 <url><loc>https://slopespy.com/blue-hills</loc></url>
 <url><loc>https://slopespy.com/thrill-hills</loc></url>
@@ -2538,6 +2542,7 @@
 <url><loc>https://slopespy.com/swiss-valley-ski-lodge</loc></url>
 <url><loc>https://slopespy.com/yxbacken</loc></url>
 <url><loc>https://slopespy.com/la-croix-de-bauzon</loc></url>
+<url><loc>https://slopespy.com/talma</loc></url>
 <url><loc>https://slopespy.com/petersberg-monte-san-pietro</loc></url>
 <url><loc>https://slopespy.com/skiareal-olesnice-v-orlickych-horach</loc></url>
 <url><loc>https://slopespy.com/great-bear-recreation-park</loc></url>
@@ -2545,6 +2550,7 @@
 <url><loc>https://slopespy.com/milzkalns</loc></url>
 <url><loc>https://slopespy.com/ellivuori</loc></url>
 <url><loc>https://slopespy.com/kuju-forest-park</loc></url>
+<url><loc>https://slopespy.com/meriteijo</loc></url>
 <url><loc>https://slopespy.com/victor-constant</loc></url>
 <url><loc>https://slopespy.com/resort-cn-343c6a</loc></url>
 <url><loc>https://slopespy.com/tochal-international</loc></url>
@@ -2562,6 +2568,7 @@
 <url><loc>https://slopespy.com/dogoyama-kougen</loc></url>
 <url><loc>https://slopespy.com/ski-resort-tenei</loc></url>
 <url><loc>https://slopespy.com/purnu</loc></url>
+<url><loc>https://slopespy.com/resort-levocska-dolina</loc></url>
 <url><loc>https://slopespy.com/la-martinaux</loc></url>
 <url><loc>https://slopespy.com/yangji-pine</loc></url>
 <url><loc>https://slopespy.com/guaipo-ski-field</loc></url>
@@ -2582,7 +2589,6 @@
 <url><loc>https://slopespy.com/la-poya-chamonix</loc></url>
 <url><loc>https://slopespy.com/shibetsu-choei-kanayama</loc></url>
 <url><loc>https://slopespy.com/alta-sierra</loc></url>
-<url><loc>https://slopespy.com/resort-levocska-dolina</loc></url>
 <url><loc>https://slopespy.com/abisko</loc></url>
 <url><loc>https://slopespy.com/mosty-u-jablunkova</loc></url>
 <url><loc>https://slopespy.com/liepkalnis</loc></url>
@@ -2726,6 +2732,7 @@
 <url><loc>https://slopespy.com/uyazy-tau</loc></url>
 <url><loc>https://slopespy.com/bukovytsia</loc></url>
 <url><loc>https://slopespy.com/kanazawa-municipal</loc></url>
+<url><loc>https://slopespy.com/myllymaki</loc></url>
 <url><loc>https://slopespy.com/gullingen-skisenter</loc></url>
 <url><loc>https://slopespy.com/parc-regional-de-la-foret-ouareau</loc></url>
 <url><loc>https://slopespy.com/sotwiny-ski</loc></url>
@@ -2852,7 +2859,6 @@
 <url><loc>https://slopespy.com/skischaukel-hempelsberg-und-geiersberg-devalkartbahn</loc></url>
 <url><loc>https://slopespy.com/lucivna</loc></url>
 <url><loc>https://slopespy.com/brgefjellsenteret</loc></url>
-<url><loc>https://slopespy.com/telescaun-paltinis</loc></url>
 <url><loc>https://slopespy.com/skigebiet-sternrodt</loc></url>
 <url><loc>https://slopespy.com/partia-de-schi-veresvirag</loc></url>
 <url><loc>https://slopespy.com/area-sciistica-campigna</loc></url>
@@ -2884,6 +2890,7 @@
 <url><loc>https://slopespy.com/kuma-ski-land</loc></url>
 <url><loc>https://slopespy.com/bodental</loc></url>
 <url><loc>https://slopespy.com/skiareal-marianky</loc></url>
+<url><loc>https://slopespy.com/telescaun-paltinis</loc></url>
 <url><loc>https://slopespy.com/lammertallift</loc></url>
 <url><loc>https://slopespy.com/uuperinrinteet</loc></url>
 <url><loc>https://slopespy.com/capracotta</loc></url>
@@ -3038,6 +3045,7 @@
 <url><loc>https://slopespy.com/aramow</loc></url>
 <url><loc>https://slopespy.com/lailias</loc></url>
 <url><loc>https://slopespy.com/bennau-einsiedeln</loc></url>
+<url><loc>https://slopespy.com/hasamaki</loc></url>
 <url><loc>https://slopespy.com/saw-creek-estates</loc></url>
 <url><loc>https://slopespy.com/hausberglift-waidring</loc></url>
 <url><loc>https://slopespy.com/doshojidaira</loc></url>
@@ -3193,6 +3201,7 @@
 <url><loc>https://slopespy.com/kommatti</loc></url>
 <url><loc>https://slopespy.com/shirakaba-resort-ikenotaira-snow-park</loc></url>
 <url><loc>https://slopespy.com/nakazato-snow-wood</loc></url>
+<url><loc>https://slopespy.com/joupiska</loc></url>
 <url><loc>https://slopespy.com/klepacov</loc></url>
 <url><loc>https://slopespy.com/skiareal-potucky</loc></url>
 <url><loc>https://slopespy.com/qianhai-snow-world</loc></url>
@@ -3209,6 +3218,7 @@
 <url><loc>https://slopespy.com/trojak</loc></url>
 <url><loc>https://slopespy.com/le-reposoir</loc></url>
 <url><loc>https://slopespy.com/powers-bluff</loc></url>
+<url><loc>https://slopespy.com/uplands</loc></url>
 <url><loc>https://slopespy.com/sonnenlift-axams</loc></url>
 <url><loc>https://slopespy.com/edelveis</loc></url>
 <url><loc>https://slopespy.com/heimenschwand</loc></url>
@@ -3433,7 +3443,6 @@
 <url><loc>https://slopespy.com/monte-kubota</loc></url>
 <url><loc>https://slopespy.com/schupfheim</loc></url>
 <url><loc>https://slopespy.com/resort-cn-4259dd</loc></url>
-<url><loc>https://slopespy.com/uplands</loc></url>
 <url><loc>https://slopespy.com/feleacu-cluj-napoca</loc></url>
 <url><loc>https://slopespy.com/culaishan-ski-field</loc></url>
 <url><loc>https://slopespy.com/sebnitz</loc></url>
@@ -3481,6 +3490,7 @@
 <url><loc>https://slopespy.com/spokbacken</loc></url>
 <url><loc>https://slopespy.com/langis-glaubenberg</loc></url>
 <url><loc>https://slopespy.com/resort-ru-27f445</loc></url>
+<url><loc>https://slopespy.com/ronnasbacken</loc></url>
 <url><loc>https://slopespy.com/raten</loc></url>
 <url><loc>https://slopespy.com/skilift-solla</loc></url>
 <url><loc>https://slopespy.com/alasens-skidbacke</loc></url>
