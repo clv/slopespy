@@ -13,7 +13,7 @@ const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': 
 
 // ---------- settings (remembered per browser) ----------
 const KEY = 'sc.print';
-const factory = viewer => ({ format: 'stl', colors: 'mono', relief: true, label: true, width: 150, size: 'width', scale: 50000, exag: viewer.exag, area: 'model', margin: 20, shape: 'rect', specs: true, hang: true, base: 4 });
+const factory = viewer => ({ format: 'stl', colors: 'mono', relief: true, label: true, width: 150, size: 'width', scale: 50000, exag: viewer.exag, area: 'model', margin: 20, shape: 'rect', specs: true, hang: true, base: 4, detail: 'standard' });
 function loadOpts(viewer) {
   let o = {};
   try { o = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch {}
@@ -24,14 +24,24 @@ const saveOpts = o => { try { localStorage.setItem(KEY, JSON.stringify(o)); } ca
 // ---------- colours ----------
 // slot 0 is the ground; later slots paint over earlier ones
 const RUN_HEX = { green: '#35b24f', blue: '#2a66d0', red: '#d93a2f', black: '#1b1d21' };
+// Filaments for n colours (2-12), each step adding the next most useful one; slot 1 is the ground (and sides)
 function palette(mode, conv) {
-  if (mode === '4') return [
-    { name: 'Ground', hex: '#ece9e2' }, { name: 'Forest', hex: '#2f5a35' }, { name: 'Runs', hex: '#2a66d0' }, { name: 'Lifts', hex: '#f2c230' }];
-  if (mode === '8') return [
-    { name: 'Ground', hex: '#ece9e2' }, { name: 'Forest', hex: '#2f5a35' }, { name: 'Water', hex: '#6fa3d6' }, { name: 'Buildings', hex: '#9a7a62' },
-    { name: 'Easy runs', hex: RUN_HEX[conv.easy] || RUN_HEX.green }, { name: 'Intermediate runs', hex: RUN_HEX[conv.intermediate] || RUN_HEX.blue },
-    { name: 'Advanced runs', hex: RUN_HEX.black }, { name: 'Lifts', hex: '#f2c230' }];
-  return null;   // single colour, or full colour (a texture instead of slots)
+  const n = +mode;
+  if (!(n >= 2)) return null;   // single colour, or full colour (a texture instead of slots)
+  const F = {
+    Ground: '#ece9e2', Forest: '#2f5a35', Runs: '#2a66d0', Lifts: '#f2c230', Water: '#6fa3d6', Buildings: '#9a7a62', Rock: '#9b958b',
+    'Easy runs': RUN_HEX[conv?.easy] || RUN_HEX.green, 'Intermediate runs': RUN_HEX[conv?.intermediate] || RUN_HEX.blue, 'Advanced runs': RUN_HEX.black,
+    'Name and compass': '#c62828', 'Roads and parking': '#6f675c', 'Expert runs': '#7b2cbf',
+  };
+  const sets = {
+    2: ['Ground', 'Runs'], 3: ['Ground', 'Forest', 'Runs'], 4: ['Ground', 'Forest', 'Runs', 'Lifts'],
+    5: ['Ground', 'Forest', 'Runs', 'Lifts', 'Water'], 6: ['Ground', 'Forest', 'Runs', 'Lifts', 'Water', 'Buildings'],
+    7: ['Ground', 'Forest', 'Runs', 'Lifts', 'Water', 'Buildings', 'Rock'],
+    8: ['Ground', 'Forest', 'Water', 'Buildings', 'Easy runs', 'Intermediate runs', 'Advanced runs', 'Lifts'],
+  };
+  const more = ['Rock', 'Name and compass', 'Roads and parking', 'Expert runs'];
+  const names = sets[n] || sets[8].concat(more.slice(0, Math.min(12, n) - 8));
+  return names.map(name => ({ name, hex: F[name] }));
 }
 const RUN_LEVEL = { novice: 0, easy: 0, intermediate: 1, advanced: 2, expert: 2, freeride: 2, extreme: 2 };
 
@@ -224,19 +234,43 @@ function buildGrid(src, o, cell) {
   const pal = palette(o.colors, src.conv);
   let slot = null;
   if (pal) {
+    const has = n => pal.some(p => p.name === n);
+    // bare rock, scree and snow from the land cover; roads and parking; expert and freeride runs, only when they get a filament
+    let rock = null, roads = null, expert = null;
+    if (has('Rock') && landcover) {
+      rock = new Uint8Array(N);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        const li = Math.min(landcover.w - 1, Math.max(0, Math.floor((gx(i) - crop[0]) / (crop[2] - crop[0]) * landcover.w)));
+        const lj = Math.min(landcover.h - 1, Math.max(0, Math.floor((gy(j) - crop[1]) / (crop[3] - crop[1]) * landcover.h)));
+        const c = landcover.cls[lj * landcover.w + li]; rock[j * nx + i] = c === 60 || c === 70 ? 1 : 0;
+      }
+    }
+    if (has('Roads and parking') && features) roads = raster(g => {
+      for (const ring of features.p || []) { g.beginPath(); path(g, ring); g.closePath(); g.fill(); }
+      g.lineCap = g.lineJoin = 'round';
+      for (const [k, w] of [['major', 0.8], ['minor', 0.6], ['service', 0.45]]) { g.lineWidth = lw(w); g.beginPath(); for (const line of features.r?.[k] || []) path(g, line); g.stroke(); }
+    });
+    if (has('Expert runs')) expert = raster(g => {
+      g.lineWidth = lw(1.1); g.lineCap = g.lineJoin = 'round'; g.beginPath();
+      rings(data.runs, (f, r) => { if (['expert', 'freeride', 'extreme'].includes(f.d)) path(g, r); }); g.stroke();
+    });
     slot = new Uint8Array(N);
     const idx = Object.fromEntries(pal.map((p, i) => [p.name, i]));
     for (let k = 0; k < N; k++) {
       let s = 0;
-      if (forest[k] > 0.5) s = idx.Forest;
-      if (idx.Water != null && water[k]) s = idx.Water;
-      if (idx.Buildings != null && bld && bld[k] > 0.5) s = idx.Buildings;
+      const put = (name, on) => { if (on && idx[name] != null) s = idx[name]; };
+      put('Rock', rock && rock[k]);
+      put('Forest', forest[k] > 0.5);
+      put('Water', water[k]);
+      put('Roads and parking', roads && roads[k] > 0.5);
+      put('Buildings', bld && bld[k] > 0.5);
       if (run[k] > 0.5) {
         if (idx.Runs != null) s = idx.Runs;
         else s = idx[['Easy runs', 'Intermediate runs', 'Advanced runs'][runLevel[2][k] > 0.5 ? 2 : runLevel[1][k] > 0.5 ? 1 : 0]];
+        put('Expert runs', expert && expert[k] > 0.5);
       }
-      if (lift[k] > 0.5) s = idx.Lifts;
-      if (text && text[k] > 0.5) s = idx['Advanced runs'] ?? idx.Runs;
+      put('Lifts', lift[k] > 0.5);
+      if (text && text[k] > 0.5) s = idx['Name and compass'] ?? idx['Advanced runs'] ?? idx.Runs ?? 0;
       slot[k] = s;
     }
   }
@@ -520,6 +554,12 @@ function engraveSpecs(G, src, o) {
 // Smooths away the textures under it so the letters read. Returns the letter mask (0..1 per grid point).
 // A compass rose C across, centred at the origin, north up: an N over a four-point star (north arm longest)
 const ROSE = 1.9;   // extra width it takes beside the name, in letter heights
+// The name centred at the origin (canvas already turned by rot quarter turns), with the rose to its left, north up
+function nameWithRose(x, name, fs, rot, rose) {
+  const tw = x.measureText(name).width, C = 1.55 * fs;
+  x.fillText(name, rose ? ROSE * fs / 2 : 0, fs * 0.05);
+  if (rose) { x.save(); x.translate(-(tw + ROSE * fs) / 2 + C / 2 - fs * 0.1, 0); x.rotate(-rot * Math.PI / 2); compassRose(x, C, fs); x.restore(); }
+}
 function compassRose(x, C, fs) {
   x.font = `800 ${C * 0.34}px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif`;
   x.fillText('N', 0, -C * 0.33);
@@ -537,8 +577,8 @@ function placeLabel(g, name, width, at, rot = 0, mustFit = false) {   // mustFit
   const per100 = meas.measureText(name).width / 100;
   let fs0 = Math.max(4, width * 0.045) / cell;                    // letter height in cells
   const room = (rot % 2 ? ny : nx) * 0.8;
-  // the compass rose comes along unless it would make the letters smaller (a long name on a small print)
-  const rose = at ? at.rose !== false : fs0 * (per100 + ROSE) <= room;
+  // the compass rose comes along unless it would shrink the letters by more than a quarter (a long name on a small print)
+  const rose = at ? at.rose !== false : Math.min(fs0, room / Math.max(1, per100 + ROSE)) >= 0.75 * Math.min(fs0, room / Math.max(1, per100));
   fs0 = Math.min(fs0, room / Math.max(1, per100 + (rose ? ROSE : 0)));   // long names get smaller letters
   const dims = fs => {
     const tw = Math.ceil(per100 * fs + fs * 0.8 + (rose ? ROSE : 0) * fs), th = Math.ceil(fs * 1.6);   // the text (and compass rose) width and height
@@ -597,9 +637,7 @@ function placeLabel(g, name, width, at, rot = 0, mustFit = false) {   // mustFit
   const SS = 3, cv = new OffscreenCanvas(bw * SS, bh * SS), x = cv.getContext('2d', { willReadFrequently: true });
   x.font = font(fs * SS); x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle';
   x.translate(bw * SS / 2, bh * SS / 2); x.rotate(rot * Math.PI / 2);
-  const tw = per100 * fs * SS, C = 1.55 * fs * SS;   // compass rose to the left of the name, pointing to true north
-  x.fillText(name, rose ? ROSE * fs * SS / 2 : 0, fs * SS * 0.05);
-  if (rose) { x.save(); x.translate(-(tw + ROSE * fs * SS) / 2 + C / 2 - fs * SS * 0.1, 0); x.rotate(-rot * Math.PI / 2); compassRose(x, C, fs * SS); x.restore(); }
+  nameWithRose(x, name, fs * SS, rot, rose);
   const px = x.getImageData(0, 0, bw * SS, bh * SS).data, mask = new Float32Array(Z.length);
   for (let j = 0; j < bh; j++) for (let i = 0; i < bw; i++) {
     let a = 0;
@@ -1064,7 +1102,8 @@ async function bakeTexture(src, G, maxPx) {
     g.font = font(700, b.size * W / G.size[0]);
     g.fillStyle = '#15181c';
     g.save(); g.translate(b.x * W / G.size[0], b.y * H / G.size[1]); g.rotate((b.rot || 0) * Math.PI / 2);
-    g.fillText(src.name, 0, b.size * H / G.size[1] * 0.05); g.restore();
+    g.textAlign = 'center'; g.textBaseline = 'middle';
+    nameWithRose(g, src.name, b.size * W / G.size[0], b.rot || 0, b.rose); g.restore();
   }
   return { canvas: cv, W, H };
 }
@@ -1130,6 +1169,8 @@ async function toOBJ(M, G, T, base) {
 let dlg = null, view = null;
 const PREVIEW_CELLS = 480;   // grid points along the long side for the live preview
 const MAX_CELLS = 900;       // and for the download (0.25 mm at 150-225 mm)
+// the download's grid: 0.25 mm suits a 0.4 mm nozzle; Fine (0.15 mm) is for a 0.2 mm nozzle (the terrain data holds ~0.1 mm)
+const dlCell = o => o.detail === 'fine' ? Math.max(0.15, o.width / 1500) : Math.max(0.25, o.width / MAX_CELLS);
 const SMALL = matchMedia('(pointer: coarse)').matches || innerWidth < 800;
 const PREVIEW_TEX = SMALL ? 1024 : 2048;   // full-colour texture, long side
 const fullTex = width => Math.min(SMALL ? 4096 : 8192, Math.ceil(width * 25));   // ~25 px/mm, a little past PolyJet's ~600 dpi
@@ -1149,13 +1190,15 @@ function ensureDialog() {
       <p class="print-info"></p>
       <form class="print-form">
         ${row('Format', seg('format', [['stl', 'STL'], ['3mf', '3MF'], ['obj', 'OBJ']]))}
-        ${row('Colors', seg('colors', [['mono', 'Single'], ['4', '4'], ['8', '8'], ['full', 'Full']]))}
+        ${row('Colors', seg('colors', [['mono', 'Single'], ['multi', 'Multi'], ['full', 'Full']]))}
+        ${row('', `<select name="ncolors" aria-label="Number of colors">${Array.from({ length: 11 }, (_, i) => i + 2).map(v => `<option value="${v}"${v === 4 ? ' selected' : ''}>${v} colors${v > 4 ? ` (${Math.ceil(v / 4)} AMS)` : ''}</option>`).join('')}</select>`, 'sub ncolors-row')}
         ${row('Size', seg('sizeMode', [['width', 'Fixed width'], ['scale', 'Fixed scale']]))}
         ${row('', `<select name="width" aria-label="Width">${[100, 150, 200, 250].map(v => `<option value="${v}">${v} mm wide</option>`).join('')}</select>
           <select name="scale" aria-label="Scale">${SCALES.map(v => `<option value="${v}">1:${v.toLocaleString('en-US')}</option>`).join('')}</select>
           <small class="hint size-hint">Same scale, comparable prints</small>`, 'sub')}
         ${row('Vertical', seg('exag', [1, 1.5, 2, 3].map(v => [v, `${v}×`])))}
         ${row('Base', seg('base', [2, 4, 6, 10].map(v => [v, `${v} mm`])))}
+        ${row('Detail', seg('detail', [['standard', 'Standard'], ['fine', 'Fine · 0.2 nozzle']]))}
         ${row('Area', seg('area', [['ski', 'Ski area'], ['model', 'Whole model']]))}
         ${row('Shape', seg('shape', [['rect', 'Rectangle'], ['cut', 'Cut to ski area']]), 'margin-row')}
         ${row('Margin', seg('margin', [[0, 'None'], [5, '5%'], [10, '10%'], [20, '20%']]), 'margin-row')}
@@ -1181,9 +1224,10 @@ function ensureDialog() {
 function readForm(form) {
   const pick = n => form.querySelector(`[name="${n}"]:checked`)?.value;   // (disabled radios still count)
   const format = pick('format');
-  const colors = format === '3mf' && form.dataset.format === '3mf' ? pick('colors') || 'mono' : form.dataset.colors || 'mono';
+  const c = pick('colors');
+  const colors = format === '3mf' && form.dataset.format === '3mf' ? (c === 'multi' ? form.ncolors.value : c || 'mono') : form.dataset.colors || 'mono';
   return { format, colors, relief: form.relief.checked, label: form.label.checked, specs: form.specs.checked, hang: form.hang.checked, margin: +pick('margin'), shape: pick('shape') || 'rect', width: +form.width.value, scale: +form.scale.value,
-    size: pick('sizeMode') === 'scale' ? form.scale.value : 'width', exag: +pick('exag'), base: +pick('base'), area: pick('area') };
+    size: pick('sizeMode') === 'scale' ? form.scale.value : 'width', exag: +pick('exag'), base: +pick('base'), detail: pick('detail') || 'standard', area: pick('area') };
 }
 // STL carries no colour, so it always prints single-colour (the colour choice is kept for when 3MF is picked again)
 // OBJ is for full-colour printers (Stratasys PolyJet, HP MJF, Mimaki), so it always carries the texture
@@ -1191,7 +1235,7 @@ const effective = o => o.format === 'stl' ? { ...o, colors: 'mono' } : o.format 
 function writeForm(form, o) {
   form.dataset.colors = o.colors;   // the 3MF colour choice, kept while STL or OBJ force their own
   form.dataset.format = o.format;
-  for (const k of ['format', 'colors', 'area', 'shape', 'margin', 'exag', 'base']) { const el = form.querySelector(`[name="${k}"][value="${o[k]}"]`); if (el) el.checked = true; }
+  for (const k of ['format', 'colors', 'area', 'shape', 'margin', 'exag', 'base', 'detail']) { const el = form.querySelector(`[name="${k}"][value="${o[k]}"]`); if (el) el.checked = true; }
   form.relief.checked = o.relief; form.label.checked = o.label; form.specs.checked = o.specs !== false; form.hang.checked = o.hang !== false;
   for (const el of form.querySelectorAll('.margin-row')) el.hidden = o.area !== 'ski';
   const byScale = o.size !== 'width';
@@ -1200,7 +1244,9 @@ function writeForm(form, o) {
   form.scale.value = String(byScale ? o.size : o.scale || 50000);
   form.width.value = String(o.width);
   for (const el of form.querySelectorAll('[name="colors"]')) el.disabled = o.format === 'stl' || (o.format === 'obj' && el.value !== 'full');
-  { const el = form.querySelector(`[name="colors"][value="${effective(o).colors}"]`); if (el) el.checked = true; }
+  { const c = effective(o).colors, multi = +c >= 2, el = form.querySelector(`[name="colors"][value="${multi ? 'multi' : c}"]`); if (el) el.checked = true;
+    if (+o.colors >= 2) form.ncolors.value = String(Math.min(12, +o.colors));
+    form.querySelector('.ncolors-row').hidden = !multi; form.ncolors.disabled = o.format !== '3mf'; }
 
 }
 
@@ -1288,7 +1334,7 @@ export function openPrint({ S, viewer }) {
   const update = (refit = false) => {
     o = readForm(form); writeForm(form, o); saveOpts(o);
     o = resolveWidth(src, o);
-    const key = JSON.stringify([r.id, effective(o).colors, o.relief, o.label, o.specs, o.hang, o.margin, o.shape, o.width, o.exag, o.base, o.area]);
+    const key = JSON.stringify([r.id, effective(o).colors, o.relief, o.label, o.specs, o.hang, o.margin, o.shape, o.width, o.exag, o.base, o.area, o.detail]);
     if (key === lastKey && !refit) return;
     lastKey = key;
     busy.hidden = false;
@@ -1300,7 +1346,7 @@ export function openPrint({ S, viewer }) {
       const T = eo.colors === 'full' ? await bakeTexture(src, G, PREVIEW_TEX) : null;
       if (seq !== updSeq) return;
       showPreview(G, o, refit, T);
-      const full = Math.max(0.25, o.width / MAX_CELLS);
+      const full = dlCell(o);
       const cells = Math.round(G.size[0] / full + 1) * Math.round(G.size[1] / full + 1);
       const tris = cells * 2 + 4 * Math.sqrt(cells) * 2;
       const mb = o.format === 'stl' ? tris * 50 / 1e6 : eo.colors === 'full' ? tris * 16 / 1e6 + 12 : tris * (eo.colors === 'mono' ? 14 : 18) / 1e6;
@@ -1322,7 +1368,7 @@ export function openPrint({ S, viewer }) {
       // the name's spot is searched for on the preview's grid, so the file matches what the preview showed
       const pg = buildGrid(src, { ...o, colors: 'mono', specs: false }, Math.max(0.25, o.width / PREVIEW_CELLS));
       const nb = o.label ? pg.nameBox : null, hangAt = o.hang !== false ? (pg.hang || null) && pg.hang.map(h => ({ x: h.x, y: h.y, ax: h.ax, ay: h.ay })) : undefined;
-      const G = buildGrid(src, { ...o, nameAt: nb, hangAt }, Math.max(0.25, o.width / MAX_CELLS));
+      const G = buildGrid(src, { ...o, nameAt: nb, hangAt }, dlCell(o));
       const M = buildMesh(G);
       const name = `${r.name} · Slope Spy`;
       const file = `slopespy-${r.id}-${o.size === 'width' ? `${o.width}mm` : `1to${o.size / 1000}k`}${o.colors === 'mono' ? '' : o.colors === 'full' ? '-fullcolor' : `-${o.colors}color`}`;
