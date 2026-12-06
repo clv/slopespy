@@ -384,7 +384,8 @@ function setupPickers() {
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 function setupTools() {
-  $('#reset').addEventListener('click', () => { settings.view = '3d'; fitCamera(); });
+  $('#reset').addEventListener('click', () => { stopLocate(); settings.view = '3d'; fitCamera(); });
+  $('#locate').addEventListener('click', () => loc.watch != null ? stopLocate() : startLocate());
   $('#compass').addEventListener('click', () => animateAzimuth(0));
   $('#zoomIn').addEventListener('click', () => zoomBy(0.7));
   $('#zoomOut').addEventListener('click', () => zoomBy(1 / 0.7));
@@ -415,6 +416,7 @@ async function selectResort(side, id, refit = true) {
   if (!meta) return;
   const token = ++S.token;
   S.resort = meta;
+  if (loc.id) setTimeout(checkLocResort);   // after a swap has set both sides
   renderPanel(side, meta, null);
   setStatus(side, 'Loading resort data…');
   updateHash();
@@ -443,6 +445,7 @@ async function selectResort(side, id, refit = true) {
     setStatus(side, '');
     applyVertical();
     if (refit) fitCamera(true); else requestRender();
+    placeLocDot();
   } catch (err) {
     console.error(err);
     if (token === S.token) setStatus(side, 'Failed to load: ' + err.message);
@@ -1495,6 +1498,7 @@ function setMode(mode, refit = true) {
   resize();
   applyVertical();
   if (refit && (was === 'single') !== (mode === 'single')) fitCamera(true);
+  if (loc.id) { checkLocResort(); placeLocDot(); }
 }
 
 // The mountain shapes from the logo, in units of peak height (peak at 0,0, base at y = 1).
@@ -1623,6 +1627,171 @@ function updateCompass() {
   $('#compass .needle').style.transform = `rotate(${controls.getAzimuthalAngle() / DEG}deg)`;
 }
 
+// ---------- locate me ----------
+// The target button finds the visitor, switches to the ski resort they're at (or the nearest one within
+// LOC_FAR_KM) and keeps a blue dot with its accuracy circle on the terrain while they move. Tapping it
+// again, picking another resort or resetting the view stops tracking.
+const LOC_FAR_KM = 30, LOC_NEAR_KM = 2;   // NEAR: counts as "at" a resort when this close to its lifts and runs
+const loc = { watch: null, id: null, fix: null, centred: false, objs: new Map(), outside: false, msgTimer: 0 };
+function bboxDistKm(r, lon, lat) {
+  const [w, s, e, n] = r.bbox;
+  const dx = lon < w ? w - lon : lon > e ? lon - e : 0, dy = lat < s ? s - lat : lat > n ? lat - n : 0;
+  return Math.hypot(dx * Math.cos(lat * DEG), dy) * 111.2;
+}
+function locMsg(text, ms = 5000) {
+  const el = $('#locmsg');
+  clearTimeout(loc.msgTimer);
+  el.textContent = text || ''; el.hidden = !text;
+  if (text && ms) loc.msgTimer = setTimeout(() => { el.hidden = true; }, ms);
+}
+function locButton(state) {   // off | wait | on
+  const b = $('#locate');
+  b.classList.toggle('on', state !== 'off'); b.classList.toggle('wait', state === 'wait');
+  b.setAttribute('aria-pressed', String(state !== 'off'));
+  b.title = state === 'off' ? 'Show my location' : 'Stop showing my location';
+}
+function startLocate() {
+  if (!navigator.geolocation) { locMsg("This browser can't share your location."); return; }
+  locButton('wait'); locMsg('Finding your location…', 0);
+  loc.watch = navigator.geolocation.watchPosition(onLocFix, onLocError, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
+}
+function stopLocate(msg) {
+  if (loc.watch != null) navigator.geolocation.clearWatch(loc.watch);
+  Object.assign(loc, { watch: null, id: null, fix: null, centred: false, outside: false });
+  for (const g of loc.objs.values()) { g.parent?.remove(g); disposeTree(g); }
+  loc.objs.clear();
+  locButton('off');
+  locMsg(msg || '', msg ? 7000 : 0);
+  requestRender();
+}
+function onLocError(err) {
+  if (err.code === 1) stopLocate('Location access is blocked. Allow it for this site in your browser settings and try again.');
+  else if (!loc.fix) stopLocate("Couldn't get your location. Try again with a clearer view of the sky.");
+  // a later timeout while tracking: keep showing the last known position
+}
+function onLocFix(p) {
+  if (loc.watch == null) return;
+  const { longitude: lon, latitude: lat, accuracy } = p.coords;
+  loc.fix = { lon, lat, acc: accuracy || 0 };
+  if (!loc.id) {   // first fix: decide which resort to show
+    const visible = (settings.mode === 'single' ? sides.slice(0, 1) : sides).map(S => S.resort).filter(Boolean);
+    const ranked = INDEX.map(r => [r, bboxDistKm(r, lon, lat)]).sort((a, b) => a[1] - b[1] || b[0].runKm - a[0].runKm);
+    const [near, d] = ranked[0];
+    if (d > LOC_FAR_KM) {
+      const km = d < 100 ? Math.round(d) : Math.round(d / 10) * 10;
+      stopLocate(`You're about ${km.toLocaleString()} km from the nearest ski resort (${near.name}). Try again when you're on the mountain.`);
+      return;
+    }
+    // at several resorts' doorsteps: one already on screen, else the biggest one you're inside, else the closest
+    const at = ranked.filter(([, k]) => k <= LOC_NEAR_KM).map(([r, k]) => [r, k, visible.includes(r) ? 0 : 1]);
+    at.sort((a, b) => a[2] - b[2] || (a[1] > 0) - (b[1] > 0) || b[0].runKm - a[0].runKm);
+    const r = at.length ? at[0][0] : near;
+    loc.id = r.id;
+    locButton('on');
+    // on the mountain you want one big view of where you are: single view, with your resort in it
+    const A = sides[0].resort?.id, B = sides[1].resort?.id;
+    if (A !== r.id) {
+      locMsg(`Showing ${r.name}, where you are.`, 4000);
+      if (B === r.id) Promise.all([selectResort(0, B, false), selectResort(1, A, false)]);   // already loaded on the right: swap it over
+      else selectResort(0, r.id);
+    } else locMsg('');
+    if (settings.mode !== 'single') setMode('single');
+    if (A !== r.id) return;   // placeLocDot runs once the resort is built
+  }
+  placeLocDot();
+}
+// tracking follows one resort: stop once neither visible side shows it
+function checkLocResort() {
+  if (!loc.id) return;
+  const visible = settings.mode === 'single' ? sides.slice(0, 1) : sides;
+  if (!visible.some(S => S.resort?.id === loc.id)) stopLocate();
+}
+let locSprite = null;
+function locDotTexture() {
+  if (locSprite) return locSprite;
+  const c = document.createElement('canvas'); c.width = c.height = 64;
+  const g = c.getContext('2d');
+  g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 6;
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(32, 32, 22, 0, 7); g.fill();
+  g.shadowBlur = 0; g.fillStyle = '#1a7cff'; g.beginPath(); g.arc(32, 32, 15.5, 0, 7); g.fill();
+  locSprite = new THREE.CanvasTexture(c); locSprite.colorSpace = THREE.SRGBColorSpace;
+  return locSprite;
+}
+// accuracy circle draped on the terrain (rings of vertices sampled from the height grid)
+function locDisc(S, f, sample) {
+  const { toX, toZ } = S.project, R = Math.max(f.acc, 1), ex = settings.exag, RINGS = 6, SEG = 48;
+  const mx = 1 / (EARTH_R * DEG * Math.cos(f.lat * DEG)), my = 1 / (EARTH_R * DEG);
+  const pos = [], idx = [];
+  const put = (dx, dz) => { const lon = f.lon + dx * mx, lat = f.lat + dz * my; pos.push(toX(lon), sample(lon, lat) * ex + 4 * ex, toZ(lat)); };
+  put(0, 0);
+  for (let i = 1; i <= RINGS; i++) for (let j = 0; j < SEG; j++) { const a = j / SEG * 2 * Math.PI, r = R * i / RINGS; put(Math.cos(a) * r, Math.sin(a) * r); }
+  const at = (i, j) => i === 0 ? 0 : 1 + (i - 1) * SEG + (j % SEG);
+  for (let i = 0; i < RINGS; i++) for (let j = 0; j < SEG; j++) {
+    if (i === 0) idx.push(0, at(1, j + 1), at(1, j));
+    else idx.push(at(i, j), at(i, j + 1), at(i + 1, j), at(i, j + 1), at(i + 1, j + 1), at(i + 1, j));
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.setIndex(idx);
+  const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x1a7cff, transparent: true, opacity: 0.25, depthWrite: false, depthTest: false, side: THREE.DoubleSide }));
+  mesh.renderOrder = 5;
+  return mesh;
+}
+function placeLocDot() {
+  const f = loc.fix, visible = settings.mode === 'single' ? sides.slice(0, 1) : sides;
+  let shown = null;
+  sides.forEach(S => {
+    let g = loc.objs.get(S);
+    const t = S.src?.terrain;
+    const ok = f && loc.id && visible.includes(S) && S.resort?.id === loc.id && S.src?.data?.id === loc.id && t;
+    let inside = false;
+    if (ok) {
+      const [px0, py0, px1, py1] = t.crop;
+      inside = f.lon > px2lon(px0, t.z) && f.lon < px2lon(px1, t.z) && f.lat < px2lat(py0, t.z) && f.lat > px2lat(py1, t.z);
+    }
+    if (!ok || !inside) { if (g) { g.parent?.remove(g); disposeTree(g); loc.objs.delete(S); } if (ok) shown = shown || { S, outside: true }; return; }
+    if (!g || g.parent !== S.flat) {
+      if (g) disposeTree(g);
+      g = new THREE.Group();
+      const dot = new THREE.Sprite(new THREE.SpriteMaterial({ map: locDotTexture(), depthTest: false, transparent: true, sizeAttenuation: false }));
+      dot.renderOrder = 20; dot.center.set(0.5, 0.5);
+      g.add(dot); g.userData.dot = dot;
+      S.flat.add(g); loc.objs.set(S, g);
+    }
+    const y = t.sample(f.lon, f.lat) * settings.exag;
+    g.userData.dot.position.set(S.project.toX(f.lon), y + 2 * settings.exag, S.project.toZ(f.lat));
+    if (g.userData.disc) { g.remove(g.userData.disc); disposeTree(g.userData.disc); }
+    g.userData.disc = locDisc(S, f, t.sample); g.add(g.userData.disc);
+    shown = { S, outside: false, pos: g.userData.dot.position };
+  });
+  if (shown?.outside && !loc.outside) {
+    const r = shown.S.resort, d = bboxDistKm(r, f.lon, f.lat);
+    locMsg(`You're ${d < 1 ? 'just' : `about ${Math.round(d)} km`} outside the ${r.name} map.`, 0);
+  } else if (!shown?.outside && loc.outside) locMsg('');
+  loc.outside = !!shown?.outside;
+  if (shown && !shown.outside && !loc.centred) { loc.centred = true; panTo(shown.S, shown.pos); }
+  requestRender();
+}
+function layoutLocDot(S) {
+  const g = loc.objs.get(S);
+  if (!g) return;
+  const k = 2 / (camera.projectionMatrix.elements[5] * viewH);   // screen px -> sprite scale
+  g.userData.dot.scale.set(22 * k, 22 * k, 1);
+}
+// glide the view so the dot is in the middle, keeping the angle; come in close enough to see the slope you're on
+let panAnim = null;
+controls.addEventListener('start', () => { panAnim = null; });
+function panTo(S, local) {
+  const to = local.clone().add(S.flat.position), from = controls.target.clone();
+  const off0 = camera.position.clone().sub(from), len0 = off0.length(), len1 = Math.min(len0, 6000), start = performance.now();
+  panAnim = now => {
+    const k = Math.min(1, (now - start) / 900), e = k < .5 ? 2 * k * k : 1 - (-2 * k + 2) ** 2 / 2;
+    controls.target.lerpVectors(from, to, e);
+    camera.position.copy(controls.target).add(_off.copy(off0).setLength(len0 + (len1 - len0) * e));
+    if (k >= 1) panAnim = null;
+  };
+  markActive();
+}
+
 // ---------- render ----------
 let viewW = 1, viewH = 1, needRender = true, stacked = false;
 function resize() {
@@ -1652,6 +1821,7 @@ function updateScaleBar() {
 function frame() {
   requestAnimationFrame(frame);
   const now = performance.now();
+  if (panAnim) { panAnim(now); needRender = true; }
   if (compassAnim) { compassAnim(now); needRender = true; }
   else if (rock(now)) needRender = true;
   if (controls.update()) needRender = true;
@@ -1670,6 +1840,7 @@ function frame() {
     renderer.setScissor(x, y, viewW, viewH);
     orientLabels(S);
     layoutPlaces(S);
+    layoutLocDot(S);
     renderer.render(S.scene, camera);
   });
   updateScaleBar();
