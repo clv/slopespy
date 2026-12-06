@@ -1688,8 +1688,15 @@ function onLocFix(p) {
     const r = at.length ? at[0][0] : near;
     loc.id = r.id;
     locButton('on');
-    if (visible.includes(r)) locMsg('');
-    else { locMsg(`Showing ${r.name}, where you are.`, 4000); selectResort(0, r.id); return; }   // placeLocDot runs once it's built
+    // on the mountain you want one big view of where you are: single view, with your resort in it
+    const A = sides[0].resort?.id, B = sides[1].resort?.id;
+    if (A !== r.id) {
+      locMsg(`Showing ${r.name}, where you are.`, 4000);
+      if (B === r.id) Promise.all([selectResort(0, B, false), selectResort(1, A, false)]);   // already loaded on the right: swap it over
+      else selectResort(0, r.id);
+    } else locMsg('');
+    if (settings.mode !== 'single') setMode('single');
+    if (A !== r.id) return;   // placeLocDot runs once the resort is built
   }
   placeLocDot();
 }
