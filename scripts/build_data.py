@@ -74,12 +74,20 @@ def rnd(coords):
 
 
 def iter_features(path):
+    # OpenSkiMap writes one feature per line. Don't rely on key order: it changed in Dec 2026
+    # ("geometry" first instead of "type"), which silently dropped every run and lift.
+    n = 0
     with open(path) as f:
         for line in f:
             line = line.strip().rstrip(',')
-            if not line.startswith('{"type":"Feature"'):
+            if not (line.startswith('{') and line.endswith('}')):
                 continue
-            yield json.loads(line)
+            ft = json.loads(line)
+            if ft.get('type') == 'Feature':
+                n += 1
+                yield ft
+    if n == 0:
+        sys.exit(f'no features read from {path}: has the export format changed?')
 
 
 class BoundaryFix:
